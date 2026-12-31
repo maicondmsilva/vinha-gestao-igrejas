@@ -21,8 +21,21 @@ const lines = builds.map((b) => {
 });
 for (const l of lines) console.log(l);
 // Build com falha: baixa o log do Expo e mostra as linhas de erro (para diagnosticar sem acesso ao painel do Expo).
+async function logFiles(id) {
+  // A linha de comando não traz os logs: pede à API do Expo com a chave do robô (EXPO_TOKEN).
+  if (!process.env.EXPO_TOKEN) return [];
+  const r = await fetch('https://api.expo.dev/graphql', {
+    method: 'POST',
+    headers: {'content-type': 'application/json', authorization: 'Bearer ' + process.env.EXPO_TOKEN},
+    body: JSON.stringify({query: 'query($id:ID!){builds{byId(buildId:$id){logFiles}}}', variables: {id}}),
+  });
+  const j = await r.json().catch(() => ({}));
+  return j?.data?.builds?.byId?.logFiles || [];
+}
 for (const b of builds.filter((x) => x.status === 'ERRORED')) {
-  for (const url of b.logFiles || []) {
+  const files = b.logFiles?.length ? b.logFiles : await logFiles(b.id);
+  console.log(`--- ${files.length} arquivo(s) de log ---`);
+  for (const url of files) {
     try {
       const text = await (await fetch(url)).text();
       const msgs = text
