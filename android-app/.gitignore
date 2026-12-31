@@ -41,4 +41,3 @@ yarn-error.*
 /android
 .gradle-cache/
 profiles.txt
-brands/*-icon.png
