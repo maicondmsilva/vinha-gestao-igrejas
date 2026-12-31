@@ -114,3 +114,16 @@ test('identidade do app só pela Central: painel e cadastro inicial apenas mostr
   assert.match(read('android-app/scripts/sync-ministry-apps.mjs'), /a\.iconUrl/);
   assert.match(read('android-app/app.config.ts'), /profile\.icon\s*\?/);
 });
+
+test('app: abertura em tela cheia toda vez que abre, antes do login; logado entra direto', () => {
+  const app = read('android-app/src/MprApp.tsx');
+  assert.match(app, /if\(!opened&&!\(notice&&!config\)\)return <NativeAppOpening/);
+  assert.match(app, /\[explore,setExplore\]=useState\(false\)/, 'sem sessão vai para o login (com "Conhecer o app sem entrar")');
+  assert.doesNotMatch(app, /<\/NativeAppOpening>/, 'abertura não envolve mais o app depois do login');
+  const opening = read('android-app/src/NativeAppOpening.tsx');
+  assert.doesNotMatch(opening, /SecureStore/, 'não guarda "já visto": aparece sempre');
+  assert.match(opening, /contentFit="cover"/);
+  assert.match(opening, /position: 'absolute', top: 0, left: 0, right: 0, bottom: 0/);
+  assert.match(opening, /<StatusBar hidden \/>/);
+  assert.match(opening, /Pular/);
+});
