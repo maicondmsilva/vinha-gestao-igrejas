@@ -20,4 +20,27 @@ const lines = builds.map((b) => {
   return `Build ${b.id} ainda não terminou (situação: ${b.status}).`;
 });
 for (const l of lines) console.log(l);
+// Build com falha: baixa o log do Expo e mostra as linhas de erro (para diagnosticar sem acesso ao painel do Expo).
+for (const b of builds.filter((x) => x.status === 'ERRORED')) {
+  for (const url of b.logFiles || []) {
+    try {
+      const text = await (await fetch(url)).text();
+      const msgs = text
+        .split('\n')
+        .map((line) => {
+          try {
+            const j = JSON.parse(line);
+            return `[${j.phase || ''}] ${j.msg || ''}`;
+          } catch {
+            return line;
+          }
+        })
+        .filter((m) => /error|failed|exception|cannot|not found|ERR!/i.test(m));
+      console.log(`--- erros do log (${msgs.length}) ---`);
+      for (const m of msgs.slice(-60)) console.log(m.slice(0, 400));
+    } catch (e) {
+      console.log('Não foi possível ler o log: ' + (e instanceof Error ? e.message : e));
+    }
+  }
+}
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.map((l) => `- ${l}`).join('\n') + '\n');
