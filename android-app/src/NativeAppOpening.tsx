@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, ActivityIndicator, Image, Pressable, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, ActivityIndicator, Image, Pressable, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import {StatusBar} from 'expo-status-bar';
 import {VideoView, useVideoPlayer} from 'expo-video';
 import type {ChurchRpc} from '../../shared/member-church';
@@ -63,12 +63,15 @@ export default function NativeAppOpening({
     onDone();
   }, [ready, checked, opening, finished, onDone]);
   const finish = () => setFinished(true);
+  // Medida exata da tela: a mídia cobre o aparelho inteiro, inclusive atrás das barras do sistema.
+  const {width, height} = useWindowDimensions(),
+    full = {position: 'absolute' as const, top: 0, left: 0, width, height};
   return (
     <View style={[st.fill, {backgroundColor: opening ? '#000' : primary}]}>
       <StatusBar hidden />
-      {opening?.kind === 'video' && !finished && <IntroVideo source={opening.url} onFinish={finish} />}
+      {opening?.kind === 'video' && !finished && <IntroVideo source={opening.url} onFinish={finish} style={full} />}
       {opening?.kind === 'image' && !finished && (
-        <Image source={{uri: opening.url}} accessibilityLabel={opening.title || 'Boas-vindas à igreja'} onError={finish} style={st.media} resizeMode="cover" />
+        <Image source={{uri: opening.url}} accessibilityLabel={opening.title || 'Boas-vindas à igreja'} onError={finish} style={full} resizeMode="cover" />
       )}
       {(!opening || finished) && (
         <View style={st.center}>
@@ -92,7 +95,15 @@ export default function NativeAppOpening({
   );
 }
 
-function IntroVideo({source, onFinish}: {source: string; onFinish: () => void}) {
+function IntroVideo({
+  source,
+  onFinish,
+  style,
+}: {
+  source: string;
+  onFinish: () => void;
+  style: {position: 'absolute'; top: number; left: number; width: number; height: number};
+}) {
   const player = useVideoPlayer(source, (p) => {
     p.muted = true;
     p.loop = false;
@@ -109,12 +120,11 @@ function IntroVideo({source, onFinish}: {source: string; onFinish: () => void}) 
     };
   }, [player, onFinish]);
   // Tela cheia: o vídeo cobre todo o aparelho (corta as bordas se a proporção for diferente).
-  return <VideoView player={player} nativeControls={false} contentFit="cover" surfaceType="textureView" style={st.media} />;
+  return <VideoView player={player} nativeControls={false} contentFit="cover" surfaceType="textureView" style={style} />;
 }
 
 const st = StyleSheet.create({
   fill: {flex: 1},
-  media: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0},
   center: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24},
   logo: {width: 170, height: 110, marginBottom: 24},
   caption: {position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 24, paddingTop: 40, paddingBottom: 56, backgroundColor: 'rgba(0,0,0,0.35)'},
