@@ -7,7 +7,7 @@ export default function PrivacyPage() {
   return (
     <main className="legal">
       <h1>Política de privacidade</h1>
-      <p className="legal-date">Vale para o painel Vinha e para os aplicativos das igrejas que usam a Vinha. Última atualização: 13/11/2026.</p>
+      <p className="legal-date">Vale para o painel Vinha e para os aplicativos das igrejas que usam a Vinha. Última atualização: 31/12/2026.</p>
 
       <h2>Quem cuida dos seus dados</h2>
       <p>
@@ -61,7 +61,8 @@ export default function PrivacyPage() {
 
       <h2>Contato</h2>
       <p>
-        Para exercer seus direitos, fale com a secretaria da sua igreja. Se preferir, use o atendimento da Vinha dentro do painel ou do
+        Para exercer seus direitos, fale com a secretaria da sua igreja. Se preferir, escreva para a Vinha em{' '}
+        <a href="mailto:notificacoes@vinhaigrejas.com.br">notificacoes@vinhaigrejas.com.br</a> ou use o atendimento dentro do painel ou do
         aplicativo. Esta política pode ser atualizada; a data no início da página mostra a versão em vigor.
       </p>
     </main>
