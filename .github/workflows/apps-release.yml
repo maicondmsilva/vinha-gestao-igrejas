@@ -63,7 +63,8 @@ jobs:
           while IFS='|' read -r perfil android ios status; do
             [ -z "$perfil" ] && continue
             echo "::group::$perfil"
-            VINHA_APP_PROFILE="$perfil" EAS_BUILD_PROFILE=production npx --yes eas-cli@latest update --channel "production-$perfil" --message "$MENSAGEM" --non-interactive
+            # Sem EAS_BUILD_PROFILE: o canal vem do --channel; o perfil "production" exigiria os identificadores de loja.
+            VINHA_APP_PROFILE="$perfil" npx --yes eas-cli@latest update --channel "production-$perfil" --message "$MENSAGEM" --non-interactive
             VINHA_APP_PROFILE="$perfil" npx --yes eas-cli@latest update --channel "preview-$perfil" --message "$MENSAGEM" --non-interactive
             echo "::endgroup::"
           done < profiles.txt
