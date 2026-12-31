@@ -155,3 +155,7 @@ test('logo de até 500 KB em toda a plataforma', () => {
   assert.match(m, /not between 45 and 512000/);
   assert.match(m, /octet_length\(p_data::text\)>720000/);
 });
+
+test('robô: ícone baixado da Central vai junto para o Expo (não pode estar ignorado)', () => {
+  assert.doesNotMatch(read('android-app/.gitignore'), /brands\/\*-icon\.png/);
+});
