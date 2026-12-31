@@ -8,9 +8,9 @@ export const pdfCell=(header:string,value:string)=>/^(Data|Competência$|Vencime
 const clean=(s:unknown)=>String(s??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'');
 export function reportLogo(value:unknown){
  if(value==null||value==='')return undefined;
- if(typeof value!=='string'||value.length>400000||!/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(value))throw Error('Use uma logo PNG de até 250 KB.');
+ if(typeof value!=='string'||value.length>700000||!/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(value))throw Error('Use uma logo PNG de até 500 KB.');
  const bytes=Buffer.from(value.split(',')[1],'base64');
- if(bytes.length>256000||bytes.length<24||bytes.subarray(0,8).toString('hex')!=='89504e470d0a1a0a'||bytes.subarray(12,16).toString()!=='IHDR')throw Error('Logo PNG inválida.');
+ if(bytes.length>512000||bytes.length<24||bytes.subarray(0,8).toString('hex')!=='89504e470d0a1a0a'||bytes.subarray(12,16).toString()!=='IHDR')throw Error('Logo PNG inválida.');
  const w=bytes.readUInt32BE(16),h=bytes.readUInt32BE(20);
  if(!w||!h||w>2000||h>2000||w*h>2000000)throw Error('A logo deve ter até 2 milhões de pixels e 2.000 pixels por lado.');
  return bytes;

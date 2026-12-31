@@ -123,7 +123,8 @@ test('app: abertura em tela cheia toda vez que abre, antes do login; logado entr
   const opening = read('android-app/src/NativeAppOpening.tsx');
   assert.doesNotMatch(opening, /SecureStore/, 'não guarda "já visto": aparece sempre');
   assert.match(opening, /contentFit="cover"/);
-  assert.match(opening, /position: 'absolute', top: 0, left: 0, right: 0, bottom: 0/);
+  assert.match(opening, /useWindowDimensions\(\)/, 'mídia na medida exata da tela');
+  assert.match(opening, /position: 'absolute' as const, top: 0, left: 0, width, height/);
   assert.match(opening, /<StatusBar hidden \/>/);
   assert.match(opening, /Pular/);
 });
@@ -132,4 +133,25 @@ test('robô: atualização não usa o perfil de loja (que exige identificadores)
   const wf = read('.github/workflows/apps-release.yml');
   assert.doesNotMatch(wf, /EAS_BUILD_PROFILE=production npx --yes eas-cli@latest update/);
   assert.match(wf, /update --channel "production-\$perfil"/);
+});
+
+test('app: Meu perfil mostra os dados e edita sob pedido; menu mostra a versão em uso', () => {
+  const me = read('android-app/src/MemberExperience.tsx');
+  assert.match(me, /<ProfileSummary /);
+  assert.match(me, /onEdit=\{\(\)=>setEditProfile\(true\)\}/);
+  assert.match(me, /Cancelar edição/);
+  assert.match(me, /Updates\.createdAt/);
+  const summary = read('android-app/src/ProfileSummary.tsx');
+  assert.match(summary, /Editar meus dados/);
+  assert.match(summary, /Alteração em análise/);
+});
+
+test('logo de até 500 KB em toda a plataforma', () => {
+  for (const f of ['app/OrganizationSettings.tsx', 'app/admin-vinha/aplicativos/AppIdentity.tsx']) assert.match(read(f), /512000/, f);
+  assert.match(read('app/api/platform/apps/identity/route.ts'), /720000/);
+  assert.match(read('app/api/organization-settings/route.ts'), /boundedBody\(request,700000\)/);
+  assert.match(read('app/lib/finance-export.ts'), /bytes\.length>512000/);
+  const m = read('supabase/migrations/20261231120000_logo_500kb.sql');
+  assert.match(m, /not between 45 and 512000/);
+  assert.match(m, /octet_length\(p_data::text\)>720000/);
 });

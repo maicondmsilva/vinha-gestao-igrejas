@@ -15,7 +15,7 @@ const uploads = {
 const ext: Record<string, string> = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4'};
 const reasons: Record<string, [string, number]> = {
   identity_changed: ['Outro operador alterou esta identidade. Atualize antes de salvar.', 409],
-  invalid_logo: ['A logo deve ser PNG de até 250 KB e até 2.000 pixels por lado.', 400],
+  invalid_logo: ['A logo deve ser PNG de até 500 KB e até 2.000 pixels por lado.', 400],
   app_not_released: ['Libere o aplicativo antes de enviar o ícone.', 400],
   platform_operator_required: ['Somente a administração da Vinha altera a identidade dos apps.', 403],
   organization_not_found: ['Ministério não encontrado.', 404],
@@ -66,7 +66,7 @@ export const POST = centralRoute(async (request, client) => {
 
 // PATCH: salva nome/cores, logo, abertura ou ícone.
 export const PATCH = centralRoute(async (request, client) => {
-  const b = await body<{organizationId?: unknown; action?: unknown; data?: unknown}>(request, 360000);
+  const b = await body<{organizationId?: unknown; action?: unknown; data?: unknown}>(request, 720000);
   requireValue(
     uuid(b.organizationId) &&
       ['identity', 'logo', 'opening', 'icon'].includes(String(b.action)) &&
