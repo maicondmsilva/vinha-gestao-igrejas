@@ -12,7 +12,7 @@ on:
       acao:
         description: 'O que fazer'
         type: choice
-        options: [atualizar, gerar-teste, gerar-loja]
+        options: [atualizar, gerar-teste, gerar-loja, link-apk]
         default: atualizar
       perfil:
         description: 'Perfil de um ministério (vazio = todos)'
@@ -22,6 +22,10 @@ on:
         description: 'Resumo da atualização'
         required: false
         default: 'Melhorias da Vinha'
+      build:
+        description: 'link-apk: ID do build no Expo (vazio = últimos APKs prontos)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -74,7 +78,9 @@ jobs:
           while IFS='|' read -r perfil android ios status; do
             [ -z "$perfil" ] && continue
             git checkout -- eas.json && node scripts/eas-build-env.mjs "$perfil"
-            VINHA_APP_PROFILE="$perfil" npx --yes eas-cli@latest build --profile preview --platform android --non-interactive --no-wait
+            # Espera terminar e mostra o link direto do APK (baixa sem login no Expo).
+            VINHA_APP_PROFILE="$perfil" npx --yes eas-cli@latest build --profile preview --platform android --non-interactive --wait --json > "build-$perfil.json"
+            node scripts/eas-apk-link.mjs < "build-$perfil.json"
           done < profiles.txt
       - name: Gerar versão de loja
         if: inputs.acao == 'gerar-loja'
@@ -89,3 +95,14 @@ jobs:
               IOS_BUNDLE_IDENTIFIER="$ios" VINHA_APP_PROFILE="$perfil" npx --yes eas-cli@latest build --profile production --platform ios --non-interactive --no-wait
             fi
           done < profiles.txt
+      - name: Link direto do APK
+        if: inputs.acao == 'link-apk'
+        env:
+          BUILD: ${{ inputs.build }}
+        run: |
+          if [ -n "$BUILD" ]; then
+            [[ "$BUILD" =~ ^[0-9a-f-]{36}$ ]] || { echo "::error::ID de build inválido."; exit 1; }
+            npx --yes eas-cli@latest build:view "$BUILD" --json | node scripts/eas-apk-link.mjs
+          else
+            npx --yes eas-cli@latest build:list --platform android --status finished --limit 3 --json --non-interactive | node scripts/eas-apk-link.mjs
+          fi
