@@ -86,7 +86,7 @@ export default function AppIdentity({organizationId, onChanged}: {organizationId
     await run(
       'logo',
       async () => {
-        if (file.type !== 'image/png' || file.size > 256000) throw new Error('A logo deve ser PNG de até 250 KB.');
+        if (file.type !== 'image/png' || file.size > 512000) throw new Error('A logo deve ser PNG de até 500 KB.');
         const bmp = await createImageBitmap(file);
         const okSize = bmp.width <= 2000 && bmp.height <= 2000 && bmp.width * bmp.height <= 2000000;
         bmp.close();
@@ -197,7 +197,7 @@ export default function AppIdentity({organizationId, onChanged}: {organizationId
               )}
             </div>
           )}
-          <small>PNG com fundo transparente, até 250 KB.</small>
+          <small>PNG com fundo transparente, até 500 KB.</small>
         </div>
 
         <form

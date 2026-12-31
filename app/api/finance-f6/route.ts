@@ -12,7 +12,7 @@ async function run(r:Request,write:boolean){const auth=await authorizeSupabaseCh
  const d=result.data as F6Data;
  if(!Array.isArray(d?.rows))return json({error:'Relatório indisponível.'},503);
  let logo:string|undefined;
- try{if(r.method==='POST'){const body=JSON.parse(new TextDecoder().decode(await boundedBody(r,410000)));if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='logo'))throw Error('Revise o padrão de exportação.');reportLogo(body.logo);logo=body.logo||undefined;}}catch(e){return json({error:e instanceof Error?e.message:'Logo inválida.'},400)}
+ try{if(r.method==='POST'){const body=JSON.parse(new TextDecoder().decode(await boundedBody(r,710000)));if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='logo'))throw Error('Revise o padrão de exportação.');reportLogo(body.logo);logo=body.logo||undefined;}}catch(e){return json({error:e instanceof Error?e.message:'Logo inválida.'},400)}
  const branding=await(a.client as unknown as OperationsClient).rpc('church_branding_read',{p_org:a.membership.organization_id});
  if(branding.error)return json({error:'Não foi possível confirmar a identidade do relatório. Tente novamente.'},503);
  const canonical=branding.data as Record<string,string|null>;
