@@ -127,3 +127,9 @@ test('app: abertura em tela cheia toda vez que abre, antes do login; logado entr
   assert.match(opening, /<StatusBar hidden \/>/);
   assert.match(opening, /Pular/);
 });
+
+test('robô: atualização não usa o perfil de loja (que exige identificadores)', () => {
+  const wf = read('.github/workflows/apps-release.yml');
+  assert.doesNotMatch(wf, /EAS_BUILD_PROFILE=production npx --yes eas-cli@latest update/);
+  assert.match(wf, /update --channel "production-\$perfil"/);
+});
