@@ -44,7 +44,8 @@ const config: ExpoConfig = {
   // ícone, identificadores de loja, link (scheme) e o canal de atualização.
   slug: 'vinha-app',
   scheme: profile.slug,
-  version: '0.1.0',
+  // Versão de loja; o versionCode do Android fica no Expo (appVersionSource remote) e sobe sozinho a cada build de produção.
+  version: '1.0.0',
   orientation: 'portrait',
   userInterfaceStyle: profile.theme || 'automatic', // tema escolhido na Central; o conteúdo do app também segue a Vinha
   icon: profile.icon || './assets/icon.png',
