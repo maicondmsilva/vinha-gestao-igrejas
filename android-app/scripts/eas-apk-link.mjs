@@ -15,7 +15,9 @@ const lines = builds.map((b) => {
   const url = b.artifacts?.buildUrl || b.artifacts?.applicationArchiveUrl || '';
   const when = b.completedAt || b.createdAt || '';
   const name = b.appVersion ? `versão ${b.appVersion}` : '';
-  return url ? `APK pronto (${[name, when].filter(Boolean).join(' · ')}): ${url}` : `Build ${b.id} ainda não terminou (situação: ${b.status}).`;
+  if (url) return `APK pronto (${[name, when].filter(Boolean).join(' · ')}): ${url}`;
+  if (b.status === 'ERRORED') return `Build ${b.id} falhou: ${b.error?.errorCode || ''} ${b.error?.message || 'sem mensagem'}`.trim();
+  return `Build ${b.id} ainda não terminou (situação: ${b.status}).`;
 });
 for (const l of lines) console.log(l);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.map((l) => `- ${l}`).join('\n') + '\n');
