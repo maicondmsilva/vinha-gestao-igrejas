@@ -117,6 +117,10 @@ test('impressora: só aparelhos pareados, sem localização, e a entrada vale se
   assert.equal(pkg.version, '0.2.1');
   // O expo-sqlite pronto foi feito para outra versão do núcleo do Expo e derrubava o app na abertura.
   assert.deepEqual(pkg.expo.autolinking.android.buildFromSource, ['expo-sqlite']);
+  // A tela de abertura do sistema sai por tempo e ao fim da abertura, mesmo que a logo não avise que carregou.
+  const opening = read('staff-app/src/Opening.tsx');
+  assert.match(opening, /setTimeout\(hideSplash, \d+\)/);
+  assert.match(opening, /return \(\) => \{\s*clearTimeout\(limit\);\s*hideSplash\(\);/);
   const store = read('staff-app/src/store.ts');
   assert.doesNotMatch(store, /^import .*expo-sqlite/m, 'módulo nativo de dados não pode impedir o app de abrir');
   assert.match(store, /try \{[^}]*require\('expo-sqlite\/kv-store'\)/);
