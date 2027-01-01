@@ -72,6 +72,11 @@ const config: ExpoConfig = {
     'expo-secure-store',
     'expo-notifications',
     'expo-video',
+    // Tela de abertura do sistema toda preta e sem ícone: a primeira coisa que o membro vê é o vídeo da igreja.
+    [
+      'expo-splash-screen',
+      {backgroundColor: '#000000', image: './assets/splash-blank.png', imageWidth: 1, dark: {backgroundColor: '#000000', image: './assets/splash-blank.png'}},
+    ],
     [
       'expo-image-picker',
       {
