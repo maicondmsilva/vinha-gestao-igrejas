@@ -1,4 +1,8 @@
 import { registerRootComponent } from 'expo';
+import * as SplashScreen from 'expo-splash-screen';
+
+// A tela preta do sistema fica até o vídeo de abertura aparecer (ver NativeAppOpening).
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 import App from './App';
 
