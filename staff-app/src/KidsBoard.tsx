@@ -7,13 +7,28 @@ import KidsChildPhoto from './KidsChildPhoto';
 import {colors, ui} from './theme';
 import {Check, Chip, Empty, Ghost, Icon, Loading, Notice, Primary, usePad} from './parts';
 import {SessionPicker} from './KidsReception';
+import {canPrint, printError, printKids, usePrinter} from './printer';
 import type {Unit} from './api';
 import type {KidsOperationsPage} from '../../shared/contract/kids.ts';
 import {kidsCallAnswer, kidsCallReasons, type KidsCall, type KidsCallReason} from '../../shared/kids-calls.ts';
 
 /** Sala Kids no Vinha Equipe: crianças presentes por sala e "Chamar responsável" (aviso no app da família). */
 export default function KidsBoard({org, unit}: {org: string; unit: Unit}) {
-  const pad = usePad();
+  const pad = usePad(),
+    printer = usePrinter(),
+    [printing, setPrinting] = useState('');
+  async function reprint(id: string, name: string) {
+    setPrinting(id);
+    setNotice(null);
+    try {
+      await printKids(org, unit.id, id);
+      setNotice({tone: 'ok', text: 'Etiqueta de ' + name.split(' ')[0] + ' enviada para a impressora.'});
+    } catch (e) {
+      setNotice({tone: 'warn', text: printError(e)});
+    } finally {
+      setPrinting('');
+    }
+  }
   const [page, setPage] = useState<KidsOperationsPage | null>(null),
     [picked, setPicked] = useState(''),
     [calls, setCalls] = useState<KidsCall[]>([]),
@@ -189,6 +204,18 @@ export default function KidsBoard({org, unit}: {org: string; unit: Unit}) {
                   </Text>
                   {last && <Text style={[ui.copy, {color: last.answer ? colors.ok : colors.warn, fontWeight: '700'}]}>{kidsCallAnswer(last)}</Text>}
                 </View>
+                {canPrint && printer && page.canReceive && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={'Imprimir etiqueta de ' + k.name}
+                    accessibilityState={{disabled: !!printing, busy: printing === k.id}}
+                    disabled={!!printing}
+                    onPress={() => void reprint(k.id, k.name)}
+                    style={{width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: printing === k.id ? 0.4 : 1}}
+                  >
+                    <Icon name="print-outline" />
+                  </Pressable>
+                )}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={'Chamar responsável de ' + k.name}

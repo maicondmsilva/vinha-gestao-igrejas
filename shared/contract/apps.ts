@@ -6,7 +6,7 @@ export const contractVersion = 1;
 export const clientHeader = 'x-vinha-client';
 
 export const vinhaApps = {
-  staff: {name: 'Vinha Equipe', minimum: '0.1.0', latest: '0.1.0'},
+  staff: {name: 'Vinha Equipe', minimum: '0.1.0', latest: '0.2.0'},
   member: {name: 'Aplicativo do ministério', minimum: '0.1.0', latest: '0.1.0'},
 } as const;
 export type VinhaApp = keyof typeof vinhaApps;

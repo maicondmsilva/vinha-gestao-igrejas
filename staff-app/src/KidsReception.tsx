@@ -12,6 +12,11 @@ import type {KidsOperationsPage} from '../../shared/contract/kids.ts';
 import {receiptCode, receptionError} from '../../shared/kids-reception.ts';
 import KidsPassFlow from './KidsPassFlow';
 import KidsChildPhoto from './KidsChildPhoto';
+import {KidsPrintCard} from './KidsPrinter';
+import {usePrinter} from './printer';
+
+/** Entrada que acabou de ser registrada. `code` só na entrada sem reserva: com reserva, o QR já está no app da família. */
+export type Admitted = {attendance: string; child: string; code?: string};
 
 type Admission = {id: string; name: string; birthDate: string; guardians: {id: string; name: string}[]};
 type Guardian = {id: string; name: string; relationship: string; arrived: boolean};
@@ -57,8 +62,10 @@ export function SessionPicker({page, onPick}: {page: KidsOperationsPage; onPick:
 const hour = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'});
 
 /** Vinha Equipe › Recepção Kids: entrada com comprovante (QR) e saída conferindo responsável e comprovante. */
-export default function KidsReception({org, unit, openKiosk}: {org: string; unit: Unit; openKiosk: () => void}) {
-  const pad = usePad();
+export default function KidsReception({org, unit, openKiosk, openPrinter}: {org: string; unit: Unit; openKiosk: () => void; openPrinter: () => void}) {
+  const pad = usePad(),
+    printer = usePrinter();
+  const [admitted, setAdmitted] = useState<Admitted | null>(null);
   const [page, setPage] = useState<KidsOperationsPage | null>(null),
     [picked, setPicked] = useState(''),
     [mode, setMode] = useState<'in' | 'out'>('in'),
@@ -100,7 +107,8 @@ export default function KidsReception({org, unit, openKiosk}: {org: string; unit
       setBusy(false);
     }
   }
-  const finished = (m: string) => {
+  const finished = (m: string, a?: Admitted) => {
+    setAdmitted(a || null);
     setError('');
     setNotice(m);
     void load();
@@ -119,6 +127,7 @@ export default function KidsReception({org, unit, openKiosk}: {org: string; unit
       {!!loadError && <Notice tone="danger" text={loadError} retry={() => void load()} />}
       {!!error && <Notice tone="danger" text={error} />}
       {!!notice && <Notice tone="ok" text={notice} />}
+      {admitted && <KidsPrintCard key={admitted.attendance} org={org} unit={unit.id} {...admitted} />}
       {!page ? (
         !loadError && <Loading label="Buscando a sessão…" />
       ) : !session ? (
@@ -181,6 +190,7 @@ export default function KidsReception({org, unit, openKiosk}: {org: string; unit
                   <CheckOut key={session.id} org={org} unit={unit.id} page={page} done={finished} fail={failed} />
                 )}
               </View>
+              <Ghost label={printer ? 'Impressora: ' + printer.name : 'Impressora de etiquetas'} icon="print-outline" onPress={openPrinter} />
               <Ghost label="Usar como totem de entrada" icon="tablet-portrait-outline" onPress={openKiosk} />
               <Text style={[ui.copy, {fontSize: 14, textAlign: 'center'}]}>No totem, as famílias leem o QR Code sozinhas.</Text>
             </>
@@ -207,7 +217,19 @@ export default function KidsReception({org, unit, openKiosk}: {org: string; unit
   );
 }
 
-function CheckIn({org, unit, page, done, fail}: {org: string; unit: string; page: KidsOperationsPage; done: (m: string) => void; fail: (m: string) => void}) {
+function CheckIn({
+  org,
+  unit,
+  page,
+  done,
+  fail,
+}: {
+  org: string;
+  unit: string;
+  page: KidsOperationsPage;
+  done: (m: string, a?: Admitted) => void;
+  fail: (m: string) => void;
+}) {
   const [q, setQ] = useState(''),
     [found, setFound] = useState<Admission[]>([]),
     [searched, setSearched] = useState(false),
@@ -239,20 +261,21 @@ function CheckIn({org, unit, page, done, fail}: {org: string; unit: string; page
     if (!child || !guardian || !group || !checked || !supabase) return;
     setBusy(true);
     fail('');
-    const code = receiptCode(getRandomBytes(32));
+    const code = receiptCode(getRandomBytes(32)),
+      attendance = randomUUID();
     const r = await supabase.rpc('kids_operations_save', {
       p_organization: org,
       p_unit: unit,
       p_request: randomUUID(),
       p_action: 'checkin',
-      p_id: randomUUID(),
+      p_id: attendance,
       p_version: 0,
       p_data: {sessionId: page.sessionId, groupId: group, profileId: child.id, guardianId: guardian, identityConfirmed: true, receiptSecret: code},
     });
     setBusy(false);
     if (r.error) return fail(receptionError(r.error.message));
     setReceipt({code, child: child.name});
-    done(child.name.split(' ')[0] + ' entrou. Entregue o comprovante ao responsável.');
+    done(child.name.split(' ')[0] + ' entrou. Entregue o comprovante ao responsável.', {attendance, child: child.name, code});
     setChild(null);
     setQ('');
     setGuardian('');

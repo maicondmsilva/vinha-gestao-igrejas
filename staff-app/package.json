@@ -1,6 +1,6 @@
 {
   "name": "vinha-equipe",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "main": "index.ts",
   "dependencies": {
@@ -14,6 +14,7 @@
     "expo-keep-awake": "58.0.3",
     "expo-secure-store": "58.0.2",
     "expo-splash-screen": "58.0.11",
+    "expo-sqlite": "58.0.14",
     "expo-status-bar": "58.0.4",
     "expo-updates": "58.0.19",
     "qrcode": "1.5.4",

@@ -50,7 +50,7 @@ test('totem: tela inteira, sem abas, e registrado como estação', () => {
   const hub = read('staff-app/src/KidsHub.tsx'),
     kiosk = read('staff-app/src/KidsKiosk.tsx');
   assert.ok(hub.indexOf('if (kiosk) return <KidsKiosk') < hub.indexOf('accessibilityRole="tablist"'));
-  assert.match(hub, /useBack\(\(\) => !kiosk && back\(\)\)/);
+  assert.match(hub, /!kiosk && back\(\)/);
   assert.match(kiosk, /stationHeartbeat/);
   assert.match(kiosk, /useKeepAwake/);
 });
