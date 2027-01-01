@@ -117,9 +117,15 @@ export const kidsSetupError = (m: string) =>
         ? 'Alguém alterou isso agora. Atualize e tente de novo.'
         : /has_records/.test(m)
           ? 'Já tem lançamentos (entradas ou reservas). Para guardar o histórico, desative em vez de excluir.'
-          : /in_use/.test(m)
+          : /in_use|in_open_session|kids_session_open/.test(m)
             ? 'Está em uso numa sessão aberta. Encerre a sessão antes.'
-            : 'Revise os dados e tente de novo.';
+            : /session_not_ready/.test(m)
+              ? 'A sessão abre a partir de 2 horas antes do início e precisa ter ao menos uma sala.'
+              : /staff_insufficient/.test(m)
+                ? 'Falta a equipe mínima em uma das salas. Inclua os responsáveis e tente de novo.'
+                : /room_overlap/.test(m)
+                  ? 'Uma das salas já está em uso em outra sessão aberta neste horário.'
+                  : 'Revise os dados e tente de novo.';
 
 export type KidsReportRow = {
   id: string;

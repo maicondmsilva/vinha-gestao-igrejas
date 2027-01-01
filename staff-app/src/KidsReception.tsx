@@ -1,16 +1,16 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import {ActivityIndicator, Pressable, ScrollView, Share, Text, TextInput, View} from 'react-native';
+import {Alert, Pressable, RefreshControl, ScrollView, Share, Text, TextInput, View} from 'react-native';
 import {CameraView, useCameraPermissions} from 'expo-camera';
 import {getRandomBytes, randomUUID} from 'expo-crypto';
 import QRCode from 'qrcode';
 import {supabase} from './supabase';
-import {kidsPage} from './kids';
+import {kidsPage, kidsSessionState} from './kids';
+import {Check, Chip, Empty, Ghost, Loading, Notice, Primary, usePad} from './parts';
 import {colors, ui} from './theme';
 import type {Unit} from './api';
 import type {KidsOperationsPage} from '../../shared/contract/kids.ts';
 import {receiptCode, receptionError} from '../../shared/kids-reception.ts';
 import KidsPassFlow from './KidsPassFlow';
-import KidsKiosk from './KidsKiosk';
 import KidsChildPhoto from './KidsChildPhoto';
 
 type Admission = {id: string; name: string; birthDate: string; guardians: {id: string; name: string}[]};
@@ -31,150 +31,178 @@ function Qr({value, size = 220}: {value: string; size?: number}) {
       {matrix.map((row, y) => (
         <View key={y} style={{flexDirection: 'row'}}>
           {row.map((on, x) => (
-            <View key={x} style={{width: cell, height: cell, backgroundColor: on ? '#163d2f' : '#fff'}} />
+            <View key={x} style={{width: cell, height: cell, backgroundColor: on ? colors.brandDark : '#fff'}} />
           ))}
         </View>
       ))}
     </View>
   );
 }
-function Ghost({label, onPress}: {label: string; onPress: () => void}) {
+/** Sessões abertas ao mesmo tempo na igreja (ex.: dois cultos): escolhe em qual trabalhar. */
+export function SessionPicker({page, onPick}: {page: KidsOperationsPage; onPick: (id: string) => void}) {
+  const open = page.sessions.filter((s) => s.status === 'open');
+  if (open.length < 2) return null;
   return (
-    <Pressable accessibilityRole="button" style={ui.ghost} onPress={onPress}>
-      <Text style={ui.ghostText}>{label}</Text>
-    </Pressable>
-  );
-}
-function Check({on, label, onPress}: {on: boolean; label: string; onPress: () => void}) {
-  return (
-    <Pressable
-      accessibilityRole="checkbox"
-      accessibilityState={{checked: on}}
-      onPress={onPress}
-      style={{flexDirection: 'row', gap: 10, alignItems: 'center', paddingVertical: 6}}
-    >
-      <View
-        style={{
-          width: 24,
-          height: 24,
-          borderRadius: 7,
-          borderWidth: 2,
-          borderColor: colors.brand,
-          backgroundColor: on ? colors.brand : 'transparent',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        {on && <Text style={{color: '#fff', fontWeight: '900'}}>✓</Text>}
+    <View style={{gap: 8}}>
+      <Text style={ui.label}>Sessão</Text>
+      <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8}}>
+        {open.map((s) => (
+          <Chip key={s.id} role="radio" on={page.sessionId === s.id} label={s.name} onPress={() => onPick(s.id)} />
+        ))}
       </View>
-      <Text style={[ui.copy, {color: colors.text, flex: 1}]}>{label}</Text>
-    </Pressable>
+    </View>
   );
 }
 
+const hour = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'});
+
 /** Vinha Equipe › Recepção Kids: entrada com comprovante (QR) e saída conferindo responsável e comprovante. */
-export default function KidsReception({org, unit, back, embedded = false}: {org: string; unit: Unit; back: () => void; embedded?: boolean}) {
+export default function KidsReception({org, unit, openKiosk}: {org: string; unit: Unit; openKiosk: () => void}) {
+  const pad = usePad();
   const [page, setPage] = useState<KidsOperationsPage | null>(null),
+    [picked, setPicked] = useState(''),
     [mode, setMode] = useState<'in' | 'out'>('in'),
+    [loadError, setLoadError] = useState(''),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
-    [kiosk, setKiosk] = useState(false);
+    [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     try {
-      setPage(await kidsPage(org, unit.id));
+      const p = await kidsPage(org, unit.id, picked || undefined);
+      // A sessão escolhida foi encerrada em outro aparelho: volta para a que estiver aberta.
+      if (picked && !p.sessions.some((s) => s.id === picked && s.status === 'open')) return setPicked('');
+      setPage(p);
+      setLoadError('');
     } catch (e) {
-      setError((e as Error).message);
+      setLoadError((e as Error).message);
     }
-  }, [org, unit.id]);
+  }, [org, unit.id, picked]);
   useEffect(() => {
     void load();
   }, [load]);
-  const session = page?.sessions.find((s) => s.id === page.sessionId);
-  if (kiosk)
-    return (
-      <KidsKiosk
-        org={org}
-        unit={unit.id}
-        unitName={unit.name}
-        exit={() => {
-          setKiosk(false);
-          void load();
-        }}
-      />
-    );
+  const session = page?.sessions.find((s) => s.id === page.sessionId && s.status === 'open');
+  // Mesma janela do banco: dá para abrir desde 2 horas antes do início até o fim.
+  const soon = page?.sessions
+    .filter((s) => s.status === 'draft' && Date.parse(s.startsAt) <= Date.now() + 2 * 3600000 && Date.parse(s.endsAt) > Date.now())
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
+  async function change(target: {id: string; version: number; name: string}, status: 'open' | 'closed') {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await kidsSessionState(org, unit.id, target, status);
+      setNotice(status === 'open' ? target.name + ' está aberta. Já pode receber as crianças.' : target.name + ' foi encerrada.');
+      if (status === 'closed' || picked === target.id) setPicked('');
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const finished = (m: string) => {
+    setError('');
+    setNotice(m);
+    void load();
+  };
+  const failed = (m: string) => {
+    setNotice('');
+    setError(m);
+  };
+  const present = page?.items.filter((i) => i.status === 'present').length || 0;
   return (
-    <ScrollView contentContainerStyle={[ui.pad, {paddingTop: embedded ? 12 : 24}]} keyboardShouldPersistTaps="handled">
-      {!embedded && <Text style={ui.over}>RECEPÇÃO KIDS · {unit.name.toUpperCase()}</Text>}
-      {!embedded && <Text style={ui.h1}>{mode === 'in' ? 'Entrada' : 'Saída'}</Text>}
-      {!!error && <Text style={ui.error}>{error}</Text>}
-      {!!notice && <Text style={{color: colors.ok, fontWeight: '700'}}>{notice}</Text>}
+    <ScrollView
+      contentContainerStyle={pad}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={<RefreshControl refreshing={false} onRefresh={() => void load()} colors={[colors.brand]} />}
+    >
+      {!!loadError && <Notice tone="danger" text={loadError} retry={() => void load()} />}
+      {!!error && <Notice tone="danger" text={error} />}
+      {!!notice && <Notice tone="ok" text={notice} />}
       {!page ? (
-        <ActivityIndicator color={colors.brand} />
-      ) : !page.sessionId || session?.status !== 'open' ? (
-        <Text style={ui.copy}>Nenhuma sessão aberta agora. A coordenação abre a sessão em Configurar Kids ou no painel.</Text>
+        !loadError && <Loading label="Buscando a sessão…" />
+      ) : !session ? (
+        <Empty
+          icon="time-outline"
+          title={soon ? soon.name : 'Nenhuma sessão aberta agora'}
+          text={
+            soon
+              ? `Começa às ${hour(soon.startsAt)} e ainda não foi aberta.` + (page.canSupervise ? '' : ' A coordenação abre a sessão.')
+              : 'A sessão pode ser aberta a partir de 2 horas antes do início. A coordenação prepara as datas em Configurar ou no painel.'
+          }
+        >
+          {soon && page.canSupervise && <Primary label="Abrir sessão agora" icon="lock-open-outline" busy={busy} onPress={() => void change(soon, 'open')} />}
+          <Ghost label="Atualizar" icon="refresh" onPress={() => void load()} />
+        </Empty>
       ) : (
         <>
-          <Text style={ui.copy}>
-            {session.name} · {page.items.filter((i) => i.status === 'present').length} criança(s) presente(s)
-          </Text>
-          <View style={{flexDirection: 'row', gap: 8}}>
-            {(['in', 'out'] as const).map((m) => (
-              <Pressable
-                key={m}
-                accessibilityRole="button"
-                accessibilityState={{selected: mode === m}}
-                onPress={() => {
-                  setMode(m);
-                  setNotice('');
-                  setError('');
-                }}
-                style={[ui.chip, mode === m && ui.chipOn]}
-              >
-                <Text style={{color: mode === m ? '#fff' : colors.text, fontWeight: '800'}}>{m === 'in' ? 'Registrar entrada' : 'Registrar saída'}</Text>
-              </Pressable>
-            ))}
+          <SessionPicker page={page} onPick={setPicked} />
+          <View style={[ui.card, {flexDirection: 'row', alignItems: 'center', gap: 14}]}>
+            <View style={{flex: 1, gap: 2}}>
+              <Text style={ui.h2}>{session.name}</Text>
+              <Text style={ui.copy}>
+                Das {hour(session.startsAt)} às {hour(session.endsAt)}
+              </Text>
+            </View>
+            <View style={{alignItems: 'center'}}>
+              <Text style={{color: colors.brand, fontSize: 28, fontWeight: '800'}}>{present}</Text>
+              <Text style={[ui.copy, {fontSize: 13}]}>{present === 1 ? 'presente' : 'presentes'}</Text>
+            </View>
           </View>
-          <KidsPassFlow
-            org={org}
-            unit={unit.id}
-            done={(m) => {
-              setNotice(m);
-              void load();
-            }}
-            fail={setError}
-          />
-          {page.canReceive && (
-            <Pressable accessibilityRole="button" style={ui.ghost} onPress={() => setKiosk(true)}>
-              <Text style={ui.ghostText}>Usar como totem de entrada (famílias leem o QR sozinhas)</Text>
-            </Pressable>
-          )}
-          <Text style={[ui.over, {marginTop: 8}]}>SEM QR CODE DA RESERVA</Text>
-          {mode === 'in' ? (
-            <CheckIn
-              org={org}
-              unit={unit.id}
-              page={page}
-              done={(m) => {
-                setNotice(m);
-                void load();
-              }}
-              fail={setError}
+          {!page.canReceive ? (
+            <Empty
+              icon="people-outline"
+              title="Você está na equipe das salas"
+              text="Sua função nesta sessão não registra entrada nem saída. Use a aba Salas para ver as crianças e chamar os responsáveis."
             />
           ) : (
-            <CheckOut
-              org={org}
-              unit={unit.id}
-              page={page}
-              done={(m) => {
-                setNotice(m);
-                void load();
-              }}
-              fail={setError}
+            <>
+              <KidsPassFlow key={session.id} org={org} unit={unit.id} done={finished} fail={failed} />
+              <View style={[ui.card, {gap: 14}]}>
+                <Text style={ui.h2}>Sem QR Code da reserva</Text>
+                <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8}}>
+                  {(['in', 'out'] as const).map((m) => (
+                    <Chip
+                      key={m}
+                      role="radio"
+                      on={mode === m}
+                      label={m === 'in' ? 'Registrar entrada' : 'Registrar saída'}
+                      onPress={() => {
+                        setMode(m);
+                        setNotice('');
+                        setError('');
+                      }}
+                    />
+                  ))}
+                </View>
+                {mode === 'in' ? (
+                  <CheckIn key={session.id} org={org} unit={unit.id} page={page} done={finished} fail={failed} />
+                ) : (
+                  <CheckOut key={session.id} org={org} unit={unit.id} page={page} done={finished} fail={failed} />
+                )}
+              </View>
+              <Ghost label="Usar como totem de entrada" icon="tablet-portrait-outline" onPress={openKiosk} />
+              <Text style={[ui.copy, {fontSize: 14, textAlign: 'center'}]}>No totem, as famílias leem o QR Code sozinhas.</Text>
+            </>
+          )}
+          {page.canSupervise && (
+            <Ghost
+              label={busy ? 'Encerrando…' : 'Encerrar sessão'}
+              icon="lock-closed-outline"
+              color={colors.warn}
+              disabled={busy}
+              onPress={() =>
+                present
+                  ? failed(`Ainda há ${present} criança(s) presente(s). Registre todas as saídas antes de encerrar.`)
+                  : Alert.alert('Encerrar ' + session.name + '?', 'Depois de encerrada, não dá para registrar novas entradas nesta sessão.', [
+                      {text: 'Cancelar', style: 'cancel'},
+                      {text: 'Encerrar', style: 'destructive', onPress: () => void change(session, 'closed')},
+                    ])
+              }
             />
           )}
         </>
       )}
-      {!embedded && <Ghost label="Voltar" onPress={back} />}
     </ScrollView>
   );
 }
@@ -182,6 +210,7 @@ export default function KidsReception({org, unit, back, embedded = false}: {org:
 function CheckIn({org, unit, page, done, fail}: {org: string; unit: string; page: KidsOperationsPage; done: (m: string) => void; fail: (m: string) => void}) {
   const [q, setQ] = useState(''),
     [found, setFound] = useState<Admission[]>([]),
+    [searched, setSearched] = useState(false),
     [child, setChild] = useState<Admission | null>(null),
     [guardian, setGuardian] = useState(''),
     [group, setGroup] = useState(''),
@@ -190,16 +219,21 @@ function CheckIn({org, unit, page, done, fail}: {org: string; unit: string; page
     [receipt, setReceipt] = useState<{code: string; child: string} | null>(null);
   useEffect(() => {
     let live = true;
+    setSearched(false);
     if (q.trim().length < 2 || !supabase) return setFound([]);
     const t = setTimeout(() => {
       void supabase!.rpc('kids_admission_choices', {p_organization: org, p_unit: unit, p_session: page.sessionId, p_search: q.trim()}).then((r) => {
-        if (live && !r.error) setFound(((r.data as {items?: Admission[]})?.items || []) as Admission[]);
+        if (!live) return;
+        setSearched(!r.error);
+        if (r.error) fail('Não foi possível buscar agora. Confira a internet e tente de novo.');
+        else setFound(((r.data as {items?: Admission[]})?.items || []) as Admission[]);
       });
     }, 300);
     return () => {
       live = false;
       clearTimeout(t);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, org, unit, page.sessionId]);
   async function save() {
     if (!child || !guardian || !group || !checked || !supabase) return;
@@ -232,13 +266,11 @@ function CheckIn({org, unit, page, done, fail}: {org: string; unit: string; page
           O responsável fotografa este QR Code ou recebe pelo WhatsApp. Na saída, a recepção lê o código. Sem ele, só a coordenação libera.
         </Text>
         <Qr value={receipt.code} />
-        <Pressable
-          accessibilityRole="button"
-          style={ui.primary}
+        <Primary
+          label="Enviar comprovante"
+          icon="share-social-outline"
           onPress={() => void Share.share({message: `Comprovante Kids de ${receipt.child}. Mostre na saída:\n${receipt.code}`})}
-        >
-          <Text style={ui.primaryText}>Enviar comprovante</Text>
-        </Pressable>
+        />
         <Ghost label="Próxima criança" onPress={() => setReceipt(null)} />
       </View>
     );
@@ -246,15 +278,7 @@ function CheckIn({org, unit, page, done, fail}: {org: string; unit: string; page
     <View style={{gap: 10}}>
       {!child ? (
         <>
-          <TextInput
-            style={ui.input}
-            placeholder="Nome da criança"
-            placeholderTextColor={colors.muted}
-            value={q}
-            onChangeText={setQ}
-            maxLength={80}
-            autoFocus
-          />
+          <TextInput style={ui.input} placeholder="Nome da criança" placeholderTextColor={colors.muted} value={q} onChangeText={setQ} maxLength={80} />
           {found.map((c) => (
             <Pressable
               key={c.id}
@@ -263,16 +287,16 @@ function CheckIn({org, unit, page, done, fail}: {org: string; unit: string; page
                 setChild(c);
                 setGuardian(c.guardians.length === 1 ? c.guardians[0]!.id : '');
               }}
-              style={ui.card}
+              style={{paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line}}
             >
               <Text style={ui.h2}>{c.name}</Text>
               <Text style={ui.copy}>{c.guardians.length} responsável(is) autorizado(s)</Text>
             </Pressable>
           ))}
-          {q.trim().length >= 2 && !found.length && <Text style={ui.copy}>Ninguém encontrado (ou já entrou nesta sessão).</Text>}
+          {searched && !found.length && <Text style={ui.copy}>Ninguém encontrado (ou já entrou nesta sessão).</Text>}
         </>
       ) : (
-        <View style={[ui.card, {gap: 10}]}>
+        <View style={{gap: 12}}>
           <Text style={ui.h2}>{child.name}</Text>
           <Text style={ui.label}>Quem trouxe</Text>
           {child.guardians.map((g) => (
@@ -281,28 +305,17 @@ function CheckIn({org, unit, page, done, fail}: {org: string; unit: string; page
           <Text style={ui.label}>Sala</Text>
           <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8}}>
             {page.groups.map((g) => (
-              <Pressable
+              <Chip
                 key={g.id}
-                accessibilityRole="radio"
-                accessibilityState={{checked: group === g.id}}
+                role="radio"
+                on={group === g.id}
+                label={`${g.room} · ${g.className} (${g.occupied}/${g.capacity})`}
                 onPress={() => setGroup(g.id)}
-                style={[ui.chip, group === g.id && ui.chipOn]}
-              >
-                <Text style={{color: group === g.id ? '#fff' : colors.text, fontWeight: '700'}}>
-                  {g.room} · {g.className} ({g.occupied}/{g.capacity})
-                </Text>
-              </Pressable>
+              />
             ))}
           </View>
           <Check on={checked} label="Conferi a identidade de quem trouxe a criança" onPress={() => setChecked(!checked)} />
-          <Pressable
-            accessibilityRole="button"
-            disabled={busy || !guardian || !group || !checked}
-            style={[ui.primary, (busy || !guardian || !group || !checked) && {opacity: 0.5}]}
-            onPress={() => void save()}
-          >
-            {busy ? <ActivityIndicator color="#fff" /> : <Text style={ui.primaryText}>Registrar entrada</Text>}
-          </Pressable>
+          <Primary label="Registrar entrada" busy={busy} disabled={!guardian || !group || !checked} onPress={() => void save()} />
           <Ghost label="Trocar criança" onPress={() => setChild(null)} />
         </View>
       )}
@@ -313,7 +326,7 @@ function CheckIn({org, unit, page, done, fail}: {org: string; unit: string; page
 function CheckOut({org, unit, page, done, fail}: {org: string; unit: string; page: KidsOperationsPage; done: (m: string) => void; fail: (m: string) => void}) {
   const [q, setQ] = useState(''),
     [pick, setPick] = useState<{id: string; name: string; version: number} | null>(null),
-    [guardians, setGuardians] = useState<Guardian[]>([]),
+    [guardians, setGuardians] = useState<Guardian[] | null>(null),
     [guardian, setGuardian] = useState(''),
     [checked, setChecked] = useState(false),
     [code, setCode] = useState(''),
@@ -322,11 +335,15 @@ function CheckOut({org, unit, page, done, fail}: {org: string; unit: string; pag
     [permission, requestPermission] = useCameraPermissions();
   useEffect(() => {
     let live = true;
-    setGuardians([]);
+    setGuardians(null);
     setGuardian('');
     if (!pick || !supabase) return;
     void supabase.rpc('kids_pickup_guardians', {p_org: org, p_unit: unit, p_attendance: pick.id}).then((r) => {
-      if (!live || r.error) return;
+      if (!live) return;
+      if (r.error) {
+        setGuardians([]);
+        return fail(receptionError(r.error.message));
+      }
       const list = ((r.data as {items?: Guardian[]})?.items || []) as Guardian[];
       setGuardians(list);
       setGuardian(list.find((g) => g.arrived)?.id || '');
@@ -334,7 +351,8 @@ function CheckOut({org, unit, page, done, fail}: {org: string; unit: string; pag
     return () => {
       live = false;
     };
-  }, [pick, org, unit]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pick?.id, org, unit]);
   const present = page.items.filter((i) => i.status === 'present' && (!q.trim() || i.name.toLowerCase().includes(q.trim().toLowerCase())));
   async function save() {
     if (!pick || !guardian || !checked || !supabase) return;
@@ -381,9 +399,7 @@ function CheckOut({org, unit, page, done, fail}: {org: string; unit: string; pag
             }}
           />
         ) : (
-          <Pressable accessibilityRole="button" style={ui.primary} onPress={() => void requestPermission()}>
-            <Text style={ui.primaryText}>Permitir a câmera</Text>
-          </Pressable>
+          <Primary label="Permitir a câmera" icon="camera-outline" onPress={() => void requestPermission()} />
         )}
         <Ghost label="Cancelar leitura" onPress={() => setScanning(false)} />
       </View>
@@ -401,7 +417,7 @@ function CheckOut({org, unit, page, done, fail}: {org: string; unit: string; pag
                 key={i.id}
                 accessibilityRole="button"
                 onPress={() => setPick({id: i.id, name: i.name, version: i.version})}
-                style={[ui.card, {flexDirection: 'row', gap: 12, alignItems: 'center'}]}
+                style={{flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line}}
               >
                 <KidsChildPhoto org={org} unit={unit} profile={i.profileId} name={i.name} />
                 <View style={{flex: 1}}>
@@ -416,11 +432,15 @@ function CheckOut({org, unit, page, done, fail}: {org: string; unit: string; pag
           })}
         </>
       ) : (
-        <View style={[ui.card, {gap: 10}]}>
+        <View style={{gap: 12}}>
           <Text style={ui.h2}>{pick.name}</Text>
           <Text style={ui.label}>Quem está retirando</Text>
-          {!guardians.length && <Text style={ui.copy}>Carregando responsáveis autorizados…</Text>}
-          {guardians.map((g) => (
+          {!guardians ? (
+            <Text style={ui.copy}>Carregando responsáveis autorizados…</Text>
+          ) : (
+            !guardians.length && <Text style={ui.copy}>Nenhum responsável autorizado para mostrar. Chame a coordenação.</Text>
+          )}
+          {guardians?.map((g) => (
             <Check
               key={g.id}
               on={guardian === g.id}
@@ -429,9 +449,11 @@ function CheckOut({org, unit, page, done, fail}: {org: string; unit: string; pag
             />
           ))}
           <Text style={ui.label}>Comprovante</Text>
-          <Pressable accessibilityRole="button" style={[ui.chip, {alignSelf: 'flex-start'}]} onPress={() => setScanning(true)}>
-            <Text style={{color: colors.brand, fontWeight: '800'}}>{code ? '✓ Código lido — ler de novo' : 'Ler QR Code do comprovante'}</Text>
-          </Pressable>
+          <Ghost
+            label={code ? 'Código lido. Ler de novo' : 'Ler QR Code do comprovante'}
+            icon={code ? 'checkmark-circle' : 'qr-code-outline'}
+            onPress={() => setScanning(true)}
+          />
           <TextInput
             style={ui.input}
             placeholder="ou cole o código do comprovante"
@@ -443,14 +465,7 @@ function CheckOut({org, unit, page, done, fail}: {org: string; unit: string; pag
             maxLength={80}
           />
           <Check on={checked} label="Conferi a identidade de quem está retirando" onPress={() => setChecked(!checked)} />
-          <Pressable
-            accessibilityRole="button"
-            disabled={busy || !guardian || !checked || !code}
-            style={[ui.primary, (busy || !guardian || !checked || !code) && {opacity: 0.5}]}
-            onPress={() => void save()}
-          >
-            {busy ? <ActivityIndicator color="#fff" /> : <Text style={ui.primaryText}>Registrar saída</Text>}
-          </Pressable>
+          <Primary label="Registrar saída" busy={busy} disabled={!guardian || !checked || !code} onPress={() => void save()} />
           <Ghost label="Trocar criança" onPress={() => setPick(null)} />
         </View>
       )}

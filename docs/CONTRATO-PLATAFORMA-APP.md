@@ -39,7 +39,7 @@ Os dois `metro.config.cjs` incluem `../shared` e resolvem os pacotes importados 
 - O contrato do Kids (`shared/contract/kids.ts`) é o mesmo para o painel e o Vinha Equipe. O `app/lib/kids-operations.ts` apenas o reexporta.
 - **Estação de recepção:** tablet ou celular registrado pela coordenação do Kids ou pela supervisão de uma sessão (`/api/kids-station`: `register`, `heartbeat`, `revoke`, lista no GET). Desativar uma estação apaga a sessão de login daquele aparelho, e o Kids passa a recusar o token restante (`private.session_alive`). O painel mostra as estações em Kids → Estações de recepção.
 - O Kids do painel, as respostas da API e as funções do banco (entrada, retirada, relatórios e idade) usam o fuso da igreja.
-- `staff_access('mine')` informa `kids` e `kidsStations` por igreja. O Vinha Equipe já tem as chamadas prontas em `staff-app/src/kids.ts`; as telas entram na próxima etapa do app.
+- `staff_access('mine')` informa `kids` e `kidsStations` por igreja. No Vinha Equipe, o modo totem registra o aparelho como estação (`staff-app/src/kids.ts`) e, se ela for desativada no painel, sai da conta.
 - Retirada continua exigindo internet e conferência do adulto autorizado. Não há retirada offline.
 
 ## Endereços e layout (Etapa 3 · PR 4)

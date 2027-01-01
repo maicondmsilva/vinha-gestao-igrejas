@@ -1,9 +1,14 @@
 import {useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Pressable, Text, View} from 'react-native';
+import {useKeepAwake} from 'expo-keep-awake';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {CameraView, useCameraPermissions} from 'expo-camera';
 import {randomUUID} from 'expo-crypto';
 import {supabase} from './supabase';
+import {ApiError} from './api';
+import {registerStation, stationHeartbeat} from './kids';
 import {colors, ui} from './theme';
+import {Icon, Primary, VinhaMark} from './parts';
 import KidsChildPhoto from './KidsChildPhoto';
 import {kidsPassCode, receptionError, type KidsPass} from '../../shared/kids-reception.ts';
 
@@ -19,11 +24,47 @@ type Screen =
  * A SAÍDA continua sempre com a equipe, conferindo o adulto e o comprovante.
  * Para sair do totem, a equipe mantém o botão pressionado por 2 segundos.
  */
-export default function KidsKiosk({org, unit, unitName, exit}: {org: string; unit: string; unitName: string; exit: () => void}) {
+export default function KidsKiosk({
+  org,
+  unit,
+  unitName,
+  canStation,
+  exit,
+}: {
+  org: string;
+  unit: string;
+  unitName: string;
+  canStation: boolean;
+  exit: () => void;
+}) {
   const [screen, setScreen] = useState<Screen>({kind: 'scan'}),
     [permission, requestPermission] = useCameraPermissions(),
     lock = useRef(false),
     timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inset = useSafeAreaInsets();
+  // O tablet do totem não apaga a tela durante a chegada das famílias.
+  useKeepAwake();
+  // Totem aberto aparece em Kids › Estações no painel. Desativado por lá, este aparelho sai da conta.
+  useEffect(() => {
+    if (!canStation) return;
+    let live = true,
+      id = '';
+    const beat = async () => {
+      try {
+        if (id) await stationHeartbeat(org, unit, id);
+        else id = (await registerStation(org, unit, 'Totem ' + unitName)).id;
+      } catch (e) {
+        // Sem internet tenta de novo no próximo minuto; a entrada das crianças não depende disto.
+        if (live && id && e instanceof ApiError && [401, 423].includes(e.status)) void supabase?.auth.signOut({scope: 'local'});
+      }
+    };
+    void beat();
+    const t = setInterval(() => void beat(), 60000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [org, unit, unitName, canStation]);
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
   function later(ms = 7000) {
     if (timer.current) clearTimeout(timer.current);
@@ -67,11 +108,14 @@ export default function KidsKiosk({org, unit, unitName, exit}: {org: string; uni
     later();
   }
   return (
-    <View style={{flex: 1, backgroundColor: colors.bg, padding: 20, gap: 16}}>
-      <View style={{alignItems: 'center', gap: 4}}>
-        <Text style={ui.over}>KIDS · {unitName.toUpperCase()}</Text>
-        <Text style={[ui.h1, {fontSize: 30, textAlign: 'center'}]}>Bem-vindos!</Text>
-        <Text style={[ui.copy, {textAlign: 'center'}]}>Mostre o QR Code da reserva no app da igreja para fazer a entrada.</Text>
+    <View style={{flex: 1, backgroundColor: colors.brandDark, padding: 20, paddingTop: inset.top + 20, paddingBottom: inset.bottom + 16, gap: 18}}>
+      <View style={{alignItems: 'center', gap: 6}}>
+        <VinhaMark size={56} />
+        <Text style={{color: colors.gold, fontSize: 15, fontWeight: '700'}}>Kids · {unitName}</Text>
+        <Text style={{color: colors.onBrand, fontSize: 32, fontWeight: '800', textAlign: 'center'}}>Bem-vindos!</Text>
+        <Text style={{color: colors.onBrand, fontSize: 17, lineHeight: 24, textAlign: 'center'}}>
+          Mostre o QR Code da reserva no app da igreja para fazer a entrada.
+        </Text>
       </View>
       <View style={{flex: 1, borderRadius: 24, overflow: 'hidden', backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center'}}>
         {screen.kind === 'scan' &&
@@ -83,9 +127,7 @@ export default function KidsKiosk({org, unit, unitName, exit}: {org: string; uni
               onBarcodeScanned={(s) => void read(s.data || '')}
             />
           ) : (
-            <Pressable accessibilityRole="button" style={ui.primary} onPress={() => void requestPermission()}>
-              <Text style={ui.primaryText}>Permitir a câmera</Text>
-            </Pressable>
+            <Primary label="Permitir a câmera" icon="camera-outline" onPress={() => void requestPermission()} />
           ))}
         {screen.kind === 'busy' && <ActivityIndicator size="large" color={colors.brand} />}
         {screen.kind === 'ok' && (
@@ -99,6 +141,7 @@ export default function KidsKiosk({org, unit, unitName, exit}: {org: string; uni
         )}
         {screen.kind === 'stop' && (
           <View style={{alignItems: 'center', gap: 10, padding: 24}}>
+            <Icon name="alert-circle" size={64} color={colors.warn} />
             <Text style={[ui.h1, {textAlign: 'center', color: colors.warn}]}>{screen.title}</Text>
             <Text style={[ui.copy, {fontSize: 18, textAlign: 'center'}]}>{screen.text}</Text>
           </View>
@@ -109,9 +152,9 @@ export default function KidsKiosk({org, unit, unitName, exit}: {org: string; uni
         accessibilityLabel="Sair do modo totem (manter pressionado)"
         delayLongPress={2000}
         onLongPress={exit}
-        style={ui.ghost}
+        style={{minHeight: 48, alignItems: 'center', justifyContent: 'center'}}
       >
-        <Text style={[ui.ghostText, {fontSize: 13}]}>Equipe: mantenha pressionado para sair do totem</Text>
+        <Text style={{color: colors.brandSoft, fontSize: 14}}>Equipe: mantenha pressionado para sair do totem</Text>
       </Pressable>
     </View>
   );
