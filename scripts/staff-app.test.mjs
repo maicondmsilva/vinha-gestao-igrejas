@@ -15,7 +15,10 @@ const png = (p) => {
 test('abertura: mesma marca, tamanho e fundo na tela do sistema e no app', () => {
   const config = read('staff-app/app.config.ts'),
     opening = read('staff-app/src/Opening.tsx');
-  assert.match(config, new RegExp(`'expo-splash-screen', \\{backgroundColor: '${vinhaColors.brandDark}', image: './assets/splash-icon.png', imageWidth: 120\\}`));
+  assert.match(
+    config,
+    new RegExp(`'expo-splash-screen', \\{backgroundColor: '${vinhaColors.brandDark}', image: './assets/splash-icon.png', imageWidth: 120\\}`),
+  );
   assert.match(opening, /width: 120, height: 120/);
   assert.match(opening, /SplashScreen\.hideAsync/);
   assert.match(opening, /isReduceMotionEnabled/);
@@ -39,10 +42,10 @@ test('Kids: lista completa, abrir e encerrar sessão e desativar como no painel'
     setup = read('staff-app/src/KidsSetupScreen.tsx');
   assert.match(kids, /nextCursor/, 'lê todas as páginas de crianças presentes');
   assert.match(reception, /kidsSessionState\(/);
-  for (const t of ['Abrir sessão agora', 'Encerrar sessão']) assert.ok(reception.includes(t), t);
+  for (const t of ['Abrir e receber crianças', 'Encerrar sessão']) assert.ok(reception.includes(t), t);
   for (const a of ['room_deactivate', 'class_deactivate', 'session_archive']) assert.ok(setup.includes(a), a);
   assert.match(kidsSetupError('kids_in_open_session'), /Encerre a sessão/);
-  assert.match(kidsSetupError('kids_session_not_ready'), /2 horas/);
+  assert.match(kidsSetupError('kids_session_not_ready'), /24 horas/);
   assert.match(receptionError('kids_child_not_ready'), /secretaria/);
 });
 

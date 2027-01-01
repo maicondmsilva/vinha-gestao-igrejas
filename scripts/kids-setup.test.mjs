@@ -65,7 +65,7 @@ test('recepção Kids no Vinha Equipe: comprovante e conferência', async () => 
   assert.throws(() => receiptCode(new Uint8Array(8)));
   assert.match(receptionError('kids_guardian_required'), /não está autorizado/);
   const ui = read('staff-app/src/KidsReception.tsx');
-  for (const t of ['Registrar entrada', 'Registrar saída', 'Conferi a identidade', 'Ler QR Code do comprovante', 'Enviar comprovante'])
+  for (const t of ['Confirmar entrada', 'Ler comprovante e liberar', 'Sem comprovante', 'Cadastrar criança nova', 'Trocar de sala', 'Enviar comprovante'])
     assert.ok(ui.includes(t), t);
   assert.match(ui, /'kids_pickup_guardians'/);
   assert.match(read('staff-app/App.tsx'), /<KidsHub\s/);

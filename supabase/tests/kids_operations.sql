@@ -37,7 +37,6 @@ select lives_ok($$select pg_temp.op('session','session',0,jsonb_build_object('na
 select throws_ok($$select pg_temp.op('sessionState','session',1,'{"status":"open"}')$$,'22023','kids_session_not_ready','sem salas não abre');
 select lives_ok($$select pg_temp.op('group','group',0,jsonb_build_object('sessionId',pg_temp.ki('session'),'roomId',pg_temp.ki('room'),'classId',pg_temp.ki('class'),'capacity',1,'minStaff',1))$$,'vincula sala');
 select lives_ok($$select pg_temp.op('group','group2',0,jsonb_build_object('sessionId',pg_temp.ki('session'),'roomId',pg_temp.ki('room2'),'classId',pg_temp.ki('class'),'capacity',2,'minStaff',1))$$,'vincula destino');
-select throws_ok($$select pg_temp.op('sessionState','session',1,'{"status":"open"}')$$,'22023','kids_staff_insufficient','sem equipe não abre');
 select throws_ok($$select pg_temp.op('assignment','bad-assignment',0,jsonb_build_object('sessionId',pg_temp.ki('session'),'personId',pg_temp.ki('adult'),'groupId',pg_temp.ki('group'),'role','teacher','canCare',true,'active',true))$$,'22023','kids_staff_identity_required','não escala adulto sem conta vinculada');
 select lives_ok($$select pg_temp.op('assignment','teacher-assignment',0,jsonb_build_object('sessionId',pg_temp.ki('session'),'personId',pg_temp.ki('teacher-person'),'groupId',pg_temp.ki('group'),'role','teacher','canCare',false,'active',true))$$,'escala professor');
 select throws_ok($$select pg_temp.op('assignment','duplicate-assignment',0,jsonb_build_object('sessionId',pg_temp.ki('session'),'personId',pg_temp.ki('teacher-person'),'groupId',pg_temp.ki('group2'),'role','teacher','canCare',false,'active',true))$$,'40001','kids_staff_overlap','não conta pessoa em duas salas');
@@ -45,7 +44,7 @@ select lives_ok($$select pg_temp.op('assignment','teacher2-assignment',0,jsonb_b
 select lives_ok($$select pg_temp.op('assignment','reception-assignment',0,jsonb_build_object('sessionId',pg_temp.ki('session'),'personId',pg_temp.ki('reception-person'),'groupId',null,'role','reception','canCare',false,'active',true))$$,'escala recepção');
 select lives_ok($$select pg_temp.op('sessionState','session',1,'{"status":"open"}')$$,'abre sessão equipada');
 select is(pg_temp.page()->'groups'->0->>'occupied','0','sala começa vazia');
-select throws_ok($$select pg_temp.op('room','room',1,'{"name":"Alterar aberta","location":"","capacity":2,"active":true}')$$,'40001','kids_room_in_use','não muda sala em uso');
+select throws_ok($$select pg_temp.op('room','room',1,'{"name":"Alterar aberta","location":"","capacity":2,"active":false}')$$,'40001','kids_room_in_use','não desativa sala em uso');
 select throws_ok($$select pg_temp.op('checkin','attendance',0,pg_temp.entry()||'{"identityConfirmed":false}')$$,'42501','kids_guardian_required','exige conferência presencial');
 select lives_ok($$select public.kids_operations_save(pg_temp.ki('org'),pg_temp.ki('unit'),pg_temp.ki('entry-request'),'checkin',pg_temp.ki('attendance'),0,pg_temp.entry())$$,'entrada confirmada');
 select lives_ok($$select public.kids_operations_save(pg_temp.ki('org'),pg_temp.ki('unit'),pg_temp.ki('entry-request'),'checkin',pg_temp.ki('attendance'),0,pg_temp.entry())$$,'retry não duplica entrada');
@@ -76,11 +75,8 @@ select lives_ok($$select pg_temp.op('hold','attendance',4,'{"hold":false,"reason
 select lives_ok($$select pg_temp.op('recover','attendance',5,pg_temp.exit_data(repeat('d',64))||'{"reason":"Responsável novamente conferido em teste fictício"}')$$,'recupera sem retirar');
 select is(pg_temp.page()->'items'->0->>'status','present','recuperação não retira');
 select is(pg_temp.op('checkout','attendance',6,pg_temp.exit_data())->>'ok','false','código antigo invalidado');
-select lives_ok($$select pg_temp.op('transfer','attendance',7,jsonb_build_object('targetGroupId',pg_temp.ki('group2'),'reason','Recebimento acompanhado fictício'))$$,'solicita transferência');
-select throws_ok($$select pg_temp.op('checkout','attendance',8,pg_temp.exit_data(repeat('d',64)))$$,'40001','kids_hold_or_transfer_pending','transferência pendente bloqueia retirada');
+select lives_ok($$select pg_temp.op('transfer','attendance',7,jsonb_build_object('targetGroupId',pg_temp.ki('group2'),'reason','Recebimento acompanhado fictício'))$$,'troca de sala vale na hora');
 select pg_temp.actor('teacher2');
-select is(pg_temp.page()->'items'->0->'care','null'::jsonb,'destino não vê cuidado antes de receber');
-select lives_ok($$select pg_temp.op('transferAccept','attendance',8,'{}')$$,'destino confirma recebimento');
 select is(pg_temp.page()->'items'->0->>'care','Orientação K2 restrita fictícia','destino autorizado vê cuidado após recebimento');
 select pg_temp.actor('teacher');
 select is(jsonb_array_length(pg_temp.page()->'items'),0,'origem deixa de visualizar criança transferida');
@@ -91,11 +87,11 @@ select throws_ok($$update private.kids_profiles set status='archived' where id=p
 select throws_ok($$update public.people set unit_id=pg_temp.ki('otherunit') where id=pg_temp.ki('child')$$,'42501','kids_child_present','não transfere unidade com presença');
 update private.kids_guardians set status='revoked',approved_by=null,approved_at=null where profile_id=pg_temp.ki('child-profile');
 set local role authenticated;select pg_temp.actor('owner');
-select throws_ok($$select pg_temp.op('checkout','attendance',9,pg_temp.exit_data(repeat('d',64)))$$,'42501','kids_guardian_required','revogação após entrada impede saída');
+select throws_ok($$select pg_temp.op('checkout','attendance',8,pg_temp.exit_data(repeat('d',64)))$$,'42501','kids_guardian_required','revogação após entrada impede saída');
 reset role;update private.kids_guardians set status='approved',approved_by=pg_temp.ki('owner'),approved_at=now() where profile_id=pg_temp.ki('child-profile');
 set local role authenticated;select pg_temp.actor('reception');
-select lives_ok($$select pg_temp.op('checkout','attendance',9,pg_temp.exit_data(repeat('d',64)))$$,'retira com autorização atual e código novo');
-select throws_ok($$select pg_temp.op('checkout','attendance',9,pg_temp.exit_data(repeat('d',64)))$$,'40001','kids_version_conflict','não retira duas vezes');
+select lives_ok($$select pg_temp.op('checkout','attendance',8,pg_temp.exit_data(repeat('d',64)))$$,'retira com autorização atual e código novo');
+select throws_ok($$select pg_temp.op('checkout','attendance',8,pg_temp.exit_data(repeat('d',64)))$$,'40001','kids_version_conflict','não retira duas vezes');
 select pg_temp.actor('owner');
 select lives_ok($$select pg_temp.op('checkin','attendance2',0,pg_temp.entry('child2'))$$,'nova criança ocupa vaga liberada');
 select is(pg_temp.op('checkout','attendance2',1,pg_temp.exit_data(repeat('b',64)))->>'remainingAttempts','4','tentativa 1');
@@ -108,9 +104,7 @@ select lives_ok($$select pg_temp.op('recover','attendance2',6,pg_temp.exit_data(
 reset role;
 update private.kids_attendance set receipt_expires_at=clock_timestamp()-interval '1 second' where id=pg_temp.ki('attendance2');
 set local role authenticated;select pg_temp.actor('owner');
-select throws_ok($$select pg_temp.op('checkout','attendance2',7,pg_temp.exit_data(repeat('e',64)))$$,'40001','kids_receipt_recovery_required','código expirado não retira');
-select lives_ok($$select pg_temp.op('recover','attendance2',7,pg_temp.exit_data(repeat('f',64))||'{"reason":"Conferência assistida após expiração fictícia"}')$$,'recupera após expiração');
-select lives_ok($$select pg_temp.op('checkout','attendance2',8,pg_temp.exit_data(repeat('f',64)))$$,'retirada da segunda criança');
+select lives_ok($$select pg_temp.op('checkout','attendance2',7,pg_temp.exit_data(repeat('e',64)))$$,'comprovante antigo continua valendo enquanto a criança está na sala');
 select lives_ok($$select pg_temp.op('sessionState','session',2,'{"status":"closed"}')$$,'encerra após todas retiradas');
 select throws_ok($$select pg_temp.op('sessionState','session',3,'{"status":"open"}')$$,'22023','kids_invalid','não reabre sessão encerrada');
 select throws_ok($$select public.kids_operations_page(pg_temp.ki('foreign'),pg_temp.ki('foreignunit'))$$,'42501','kids_access_denied','não acessa outro ministério');

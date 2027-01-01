@@ -15,7 +15,7 @@ import {
   type EntryUsed,
   type OfflineDecision,
 } from '../../shared/event-entry.ts';
-import {changed, isOffline, isOnline, keys, read, remove, setOnline, subscribe, within, write} from './store';
+import {changed, durable, isOffline, isOnline, keys, read, remove, setOnline, subscribe, within, write} from './store';
 
 export type EntryPlace = {org: string; unit: string; event: string; title: string};
 type Queued = EntryScan & EntryPlace & {name: string; ticket: string};
@@ -37,6 +37,8 @@ export const useEntry = () => useSyncExternalStore(subscribe, snapshot, snapshot
 // A lista aberta fica na memória: uma igreja grande tem milhares de nomes.
 let open: {event: string; saved: Saved | null} | null = null;
 function saved(event: string): Saved | null {
+  // Sem armazenamento, uma entrada sem internet se perderia ao fechar o app: só vale a conferência no servidor.
+  if (!durable) return null;
   if (open?.event !== event) {
     const s = read<Saved>('entry.list.' + event);
     open = {event, saved: s && isEntryList(s.list) ? s : null};

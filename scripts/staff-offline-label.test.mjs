@@ -40,7 +40,10 @@ test('conferência: só leituras sem internet que o servidor não confirmou', ()
   assert.equal(needsReview({offline: true}, a('ok')), false);
   assert.equal(needsReview({offline: true}, a('already')), true);
   assert.equal(needsReview({offline: false}, a('already')), false);
-  assert.match(reviewText(a('already'), () => '17:30'), /outro aparelho às 17:30/);
+  assert.match(
+    reviewText(a('already'), () => '17:30'),
+    /outro aparelho às 17:30/,
+  );
 });
 
 test('fila da entrada: mesmo id no reenvio e só sai o que o servidor respondeu', () => {
@@ -53,7 +56,17 @@ test('fila da entrada: mesmo id no reenvio e só sai o que o servidor respondeu'
   assert.match(sql, /checkin_operator/);
 });
 
-const kid = {child: 'Maria Clara Souza', tag: 27, room: 'Sala Azul', className: 'Maternal', session: 'Culto', day: '10/01/2027', time: '18:30', unit: 'Sede', care: 'Alergias: amendoim\nFotos: não autorizadas'};
+const kid = {
+  child: 'Maria Clara Souza',
+  tag: 27,
+  room: 'Sala Azul',
+  className: 'Maternal',
+  session: 'Culto',
+  day: '10/01/2027',
+  time: '18:30',
+  unit: 'Sede',
+  care: 'Alergias: amendoim\nFotos: não autorizadas',
+};
 const qr = Array.from({length: 37}, (_, y) => Array.from({length: 37}, (_x, x) => ((x + y) % 2 ? '1' : '0')).join(''));
 
 test('etiqueta: dado de saúde só por extenso quando a igreja escolhe', () => {
@@ -100,5 +113,15 @@ test('impressora: só aparelhos pareados, sem localização, e a entrada vale se
   assert.match(read('staff-app/src/KidsPrinter.tsx'), /A entrada já está registrada/);
   assert.match(read('staff-app/src/printer.ts'), /requireOptionalNativeModule/);
   // Recurso nativo novo: versão nova, para a atualização sem loja não chegar a um APK que não tem a impressora.
-  assert.equal(JSON.parse(read('staff-app/package.json')).version, '0.2.0');
+  const pkg = JSON.parse(read('staff-app/package.json'));
+  assert.equal(pkg.version, '0.2.1');
+  // O expo-sqlite pronto foi feito para outra versão do núcleo do Expo e derrubava o app na abertura.
+  assert.deepEqual(pkg.expo.autolinking.android.buildFromSource, ['expo-sqlite']);
+  // A tela de abertura do sistema sai por tempo e ao fim da abertura, mesmo que a logo não avise que carregou.
+  const opening = read('staff-app/src/Opening.tsx');
+  assert.match(opening, /setTimeout\(hideSplash, \d+\)/);
+  assert.match(opening, /return \(\) => \{\s*clearTimeout\(limit\);\s*hideSplash\(\);/);
+  const store = read('staff-app/src/store.ts');
+  assert.doesNotMatch(store, /^import .*expo-sqlite/m, 'módulo nativo de dados não pode impedir o app de abrir');
+  assert.match(store, /try \{[^}]*require\('expo-sqlite\/kv-store'\)/);
 });

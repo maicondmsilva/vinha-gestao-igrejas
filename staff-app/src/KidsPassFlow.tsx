@@ -4,18 +4,17 @@ import {CameraView, useCameraPermissions} from 'expo-camera';
 import {randomUUID} from 'expo-crypto';
 import {supabase} from './supabase';
 import {colors, ui} from './theme';
-import {Check, Ghost, Primary} from './parts';
+import {Ghost, Primary} from './parts';
 import KidsChildPhoto from './KidsChildPhoto';
 import type {Admitted} from './KidsReception';
 import {kidsPassCode, receptionError, type KidsPass} from '../../shared/kids-reception.ts';
 
-/** Leitura do QR Code da reserva: a mesma leitura faz a entrada (se a criança ainda não entrou) ou a saída. */
+/** Leitura do QR Code da reserva ou do comprovante: a mesma leitura faz a entrada (se a criança ainda não entrou) ou a saída. */
 export default function KidsPassFlow({org, unit, done, fail}: {org: string; unit: string; done: (m: string, a?: Admitted) => void; fail: (m: string) => void}) {
   const [scanning, setScanning] = useState(false),
     [code, setCode] = useState(''),
     [pass, setPass] = useState<KidsPass | null>(null),
     [guardian, setGuardian] = useState(''),
-    [checked, setChecked] = useState(false),
     [busy, setBusy] = useState(false),
     [permission, requestPermission] = useCameraPermissions();
   async function read(raw: string) {
@@ -28,14 +27,15 @@ export default function KidsPassFlow({org, unit, done, fail}: {org: string; unit
     setBusy(false);
     if (r.error) return fail(receptionError(r.error.message));
     const d = r.data as KidsPass;
-    if (!d.found) return fail('QR Code não encontrado: a reserva foi cancelada ou a criança já saiu.');
+    if (!d.found) return fail('QR Code não encontrado: a reserva foi cancelada ou a criança já saiu. Busque pelo nome.');
     setCode(c);
     setPass(d);
-    setGuardian(d.attendance ? '' : d.reservedBy && d.guardians.some((g) => g.id === d.reservedBy) ? d.reservedBy : '');
-    setChecked(false);
+    // Já vem marcado quem trouxe (na saída) ou quem reservou (na entrada); a recepção só confere e confirma.
+    const likely = d.attendance ? d.attendance.guardian : d.reservedBy;
+    setGuardian(d.guardians.find((g) => g.id === likely)?.id || (d.guardians.length === 1 ? d.guardians[0]!.id : ''));
   }
   async function confirm() {
-    if (!pass || !guardian || !checked || !supabase) return;
+    if (!pass || !guardian || !supabase) return;
     setBusy(true);
     fail('');
     const entering = !pass.attendance,
@@ -72,7 +72,8 @@ export default function KidsPassFlow({org, unit, done, fail}: {org: string; unit
         <Ghost label="Cancelar leitura" onPress={() => setScanning(false)} />
       </View>
     );
-  if (!pass) return <Primary label="Ler QR Code da reserva" icon="qr-code-outline" busy={busy} style={{minHeight: 64}} onPress={() => setScanning(true)} />;
+  if (!pass)
+    return <Primary label="Ler QR Code (entrada ou saída)" icon="qr-code-outline" busy={busy} style={{minHeight: 64}} onPress={() => setScanning(true)} />;
   const entering = !pass.attendance,
     out = pass.attendance?.status === 'out';
   return (
@@ -106,12 +107,8 @@ export default function KidsPassFlow({org, unit, done, fail}: {org: string; unit
               <Text style={ui.copy}>{g.temporary ? 'Responsável temporário até ' + String(g.validUntil).split('-').reverse().join('/') : g.relationship}</Text>
             </Pressable>
           ))}
-          <Check
-            on={checked}
-            label={`Conferi a identidade (documento ou rosto) de quem está ${entering ? 'trazendo' : 'buscando'}`}
-            onPress={() => setChecked(!checked)}
-          />
-          <Primary label={entering ? 'Confirmar entrada' : 'Confirmar saída'} busy={busy} disabled={!guardian || !checked} onPress={() => void confirm()} />
+          {!entering && <Text style={ui.copy}>Confira o rosto ou o documento de quem está buscando antes de confirmar.</Text>}
+          <Primary label={entering ? 'Confirmar entrada' : 'Confirmar saída'} busy={busy} disabled={!guardian} onPress={() => void confirm()} />
         </>
       )}
       <Ghost label="Ler outro QR Code" icon="qr-code-outline" onPress={() => setPass(null)} />
