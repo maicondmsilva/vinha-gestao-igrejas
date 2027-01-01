@@ -180,9 +180,10 @@ export default function AppIdentity({organizationId, onChanged}: {organizationId
         </form>
 
         <div className="apps-card">
-          <h4>Logo do ministério</h4>
+          <h4>Logo da igreja no app</h4>
+          <p className="apps-hint">Aparece no topo do app, ao lado do nome da igreja. A mesma logo vale para o painel e os relatórios.</p>
           <div className="apps-media-box" style={{background: form.primaryColor}}>
-            {data.logo ? <img src={data.logo} alt="Logo do ministério" /> : <span>Sem logo: o app usa a identidade da Vinha.</span>}
+            {data.logo ? <img src={data.logo} alt="Logo da igreja" /> : <span>Sem logo: o app mostra as iniciais do nome.</span>}
           </div>
           {data.canEdit && (
             <div className="apps-file-actions">
@@ -197,7 +198,7 @@ export default function AppIdentity({organizationId, onChanged}: {organizationId
               )}
             </div>
           )}
-          <small>PNG com fundo transparente, até 500 KB.</small>
+          <small>PNG com fundo transparente, até 500 KB. Prefira a logo horizontal: ela ocupa melhor o espaço ao lado do nome.</small>
         </div>
 
         <form
