@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {ActivityIndicator,Image,KeyboardAvoidingView,Linking,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import {StatusBar} from 'expo-status-bar';
 import {onBrand} from './experience-model';
@@ -14,6 +14,8 @@ type Props={appName:string;churchName:string;logo?:string|null;brand:string;dark
 /** Entrada e criação de conta (identidade Vinha): capa na cor da igreja, escolha Entrar/Criar conta, senha com mostrar e dicas claras. */
 export default function LoginScreen(p:Props){
  const {width}=useWindowDimensions(),dark=p.dark,bg=dark?'#080f15':'#f2f6f8',surface=dark?'#111e28':'#ffffff',fg=dark?'#eff6fa':'#172d3b',muted=dark?'#adc0cc':'#4e6472',line=dark?'#2c414f':'#d8e3e9',onB=onBrand(p.brand);
+ // Logo na proporção da imagem (quadrada ou horizontal preenchem o espaço, sem caixa em volta).
+ const [logoRatio,setLogoRatio]=useState(1);useEffect(()=>{if(!p.logo)return;let live=true;Image.getSize(p.logo,(w,h)=>{if(live&&w>0&&h>0)setLogoRatio(Math.min(3.2,Math.max(0.75,w/h)))},()=>undefined);return()=>{live=false}},[p.logo]);
  const [show,setShow]=useState(false),[tried,setTried]=useState(false),[confirm,setConfirm]=useState(''),[terms,setTerms]=useState(false);
  const problems=p.signup?signupProblems({name:p.name,phone:p.phone,unit:p.unit,email:p.email,password:p.password,confirm,terms}):loginProblems(p.email,p.password);
  const submit=()=>{setTried(true);if(!problems.length)p.onSubmit()};
@@ -23,7 +25,7 @@ export default function LoginScreen(p:Props){
   <ScrollView contentContainerStyle={{flexGrow:1}} keyboardShouldPersistTaps="handled">
    <View style={[s.cover,{backgroundColor:p.brand}]}><View style={[s.blob,{backgroundColor:onB,opacity:.08}]}/><View style={[s.blob2,{backgroundColor:onB,opacity:.06}]}/>
     <View style={[s.inner,width>=700&&{maxWidth:520,alignSelf:'center',width:'100%'}]}>
-     {p.logo?<View style={[s.logoBox,{backgroundColor:onB+'1f'}]}><Image accessibilityLabel="Logo da igreja" source={{uri:p.logo}} style={s.logo}/></View>:<View style={[s.logoBox,{backgroundColor:onB+'1f'}]}><Text style={{color:onB,fontWeight:'900',fontSize:22}}>{p.appName.slice(0,3).toUpperCase()}</Text></View>}
+     {p.logo?<Image accessibilityLabel="Logo da igreja" source={{uri:p.logo}} style={[s.logo,{width:Math.round(72*logoRatio)}]}/>:<View style={[s.logoBox,{backgroundColor:onB+'1f'}]}><Text style={{color:onB,fontWeight:'900',fontSize:22}}>{p.appName.slice(0,3).toUpperCase()}</Text></View>}
      <Text style={[s.over,{color:onB}]}>{p.churchName?p.churchName.toUpperCase():'CARREGANDO…'}</Text>
      <Text style={[s.title,{color:onB}]}>{p.signup?'Faça parte por aqui':'Que bom ver você'}</Text>
      <Text style={{color:onB,opacity:.88,marginTop:6,lineHeight:22}}>{p.signup?'Crie sua conta para se inscrever em eventos, pedir oração e acompanhar sua igreja.':'Entre para ver suas inscrições, pedidos e a agenda da sua igreja.'}</Text>
@@ -62,7 +64,7 @@ export default function LoginScreen(p:Props){
 const s=StyleSheet.create({
  cover:{paddingTop:56,paddingBottom:22,borderBottomLeftRadius:32,borderBottomRightRadius:32,overflow:'hidden'},
  blob:{position:'absolute',width:260,height:260,borderRadius:130,right:-90,top:-90},blob2:{position:'absolute',width:160,height:160,borderRadius:80,left:-60,bottom:-70},
- inner:{paddingHorizontal:22},logoBox:{width:72,height:72,borderRadius:22,alignItems:'center',justifyContent:'center',marginBottom:16},logo:{width:56,height:56,resizeMode:'contain'},
+ inner:{paddingHorizontal:22},logoBox:{width:72,height:72,borderRadius:22,alignItems:'center',justifyContent:'center',marginBottom:16},logo:{height:72,maxWidth:'100%',resizeMode:'contain',borderRadius:14,marginBottom:16},
  over:{fontSize:11,fontWeight:'800',letterSpacing:2,opacity:.9},title:{fontSize:28,fontWeight:'900',marginTop:6},
  tabs:{flexDirection:'row',borderRadius:18,padding:4,marginTop:20},tab:{flex:1,borderRadius:14,paddingVertical:11},
  card:{borderWidth:1,borderRadius:24,padding:18},label:{fontSize:14,fontWeight:'800',marginBottom:6},

@@ -179,5 +179,9 @@ test('Central: logo da igreja no topo do app, maior ao lado do nome', () => {
   assert.match(central, /ao lado do nome da igreja/);
   assert.match(central, /Tamanho máximo do arquivo:<\/b> 500 KB/);
   assert.match(central, /Medida máxima:<\/b> 2\.000 pixels por lado/);
-  assert.match(read('android-app/src/MemberExperience.tsx'), /logo:\{width:96,height:60,resizeMode:'contain'\}/);
+  const me = read('android-app/src/MemberExperience.tsx');
+  assert.match(me, /logo:\{height:52,resizeMode:'contain'\}/);
+  assert.match(me, /Image\.getSize\(config\.logo/, 'largura na proporção da logo');
+  assert.match(central, /o app ajusta o espaço ao formato\s+da logo/);
+  assert.match(read('android-app/src/LoginScreen.tsx'), /Image\.getSize\(p\.logo/, 'login: logo na proporção, sem caixa');
 });
