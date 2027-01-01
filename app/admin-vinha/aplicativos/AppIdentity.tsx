@@ -212,7 +212,8 @@ export default function AppIdentity({organizationId, onChanged}: {organizationId
               <b>Medida máxima:</b> 2.000 pixels por lado (até 2 milhões de pixels no total)
             </li>
             <li>
-              <b>Recomendado:</b> logo horizontal, por exemplo 800 × 250 pixels. No app ela aparece em até 96 × 60 pontos.
+              <b>Recomendado:</b> logo sem margens sobrando em volta. Quadrada (ex.: 512 × 512) ou horizontal (ex.: 800 × 250): o app ajusta o espaço ao formato
+              da logo, com altura fixa ao lado do nome.
             </li>
           </ul>
         </div>
