@@ -129,6 +129,19 @@ test('app: abertura em tela cheia toda vez que abre, antes do login; logado entr
   assert.match(opening, /Pular/);
 });
 
+test('app: o vídeo é a primeira tela (sem logo, cor ou carregando antes); fica guardado no aparelho', () => {
+  const opening = read('android-app/src/NativeAppOpening.tsx');
+  assert.doesNotMatch(opening, /ActivityIndicator|logo[=}:]|primary/, 'nada de logo ou carregando antes do vídeo');
+  assert.match(opening, /backgroundColor: '#000'/);
+  assert.match(opening, /SplashScreen\.hideAsync/, 'tela do sistema só sai quando o vídeo aparece');
+  assert.match(opening, /readyToPlay/);
+  assert.match(opening, /File\.downloadFileAsync/, 'vídeo guardado para a próxima abertura');
+  const config = read('android-app/app.config.ts');
+  assert.match(config, /'expo-splash-screen',\s*\{backgroundColor: '#000000', image: '\.\/assets\/splash-blank\.png'/);
+  assert.match(read('android-app/index.ts'), /SplashScreen\.preventAutoHideAsync\(\)/);
+  assert.match(read('android-app/src/MprApp.tsx'), /if\(opened\|\|!configured\|\|\(notice&&!config\)\)void SplashScreen\.hideAsync/, 'sem abertura a tela preta não fica presa');
+});
+
 test('robô: atualização não usa o perfil de loja (que exige identificadores)', () => {
   const wf = read('.github/workflows/apps-release.yml');
   assert.doesNotMatch(wf, /EAS_BUILD_PROFILE=production npx --yes eas-cli@latest update/);
