@@ -30,7 +30,7 @@ create function pg_temp.page() returns jsonb language sql as $$select public.kid
 select is(pg_temp.page()->>'sessionId',pg_temp.kh('ready')::text,'Hoje mostra a sessão preparada com salas, não a vazia criada depois');
 select is(jsonb_array_length(pg_temp.page()->'groups'),1,'salas da sessão aparecem em Hoje (presentes e vagas)');
 select is((pg_temp.page()->'groups'->0->>'capacity')::int,20,'vagas da sala vêm da sessão');
-select is((select x->>'autoOpen' from jsonb_array_elements(pg_temp.page()->'sessions') x where x->>'id'=pg_temp.kh('ready')::text),'false','sessão avulsa informa que não abre sozinha');
+select is((select x->>'autoOpen' from jsonb_array_elements(pg_temp.page()->'sessions') x where x->>'id'=pg_temp.kh('ready')::text),'true','sessão avulsa também abre sozinha');
 reset role;
 update private.kids_sessions set status='open' where id=pg_temp.kh('empty');
 set local role authenticated;

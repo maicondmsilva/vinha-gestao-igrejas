@@ -173,7 +173,7 @@ export const portalModules: PortalModule[] = [
         id: 'organizacao',
         title: 'Como a Área Kids está organizada',
         text: [
-          'Hoje: Visão geral (ocupação de cada sala, equipe, aniversariantes da semana e situação do telão), Entrada e retirada, e Ocorrências.',
+          'Hoje: entradas e saídas, ocupação de cada sala, aniversariantes da semana e situação do telão, tudo na mesma página; e Ocorrências.',
           'Crianças: fichas das crianças e dos responsáveis autorizados, com as conferências pendentes da secretaria.',
           'Configurar: Sessões (com repetição semanal), Salas e turmas, Datas e escala, Equipe da data, Materiais e Telão e estações.',
           'Relatórios: Presenças por período, Ausências (crianças que deixaram de vir) e Histórico da sessão.',
@@ -183,13 +183,15 @@ export const portalModules: PortalModule[] = [
         id: 'entrada',
         title: 'Entrada e retirada',
         text: [
-          'Na entrada, a equipe confere o adulto e gera o comprovante. Com reserva pelo app, basta ler o QR Code da família no Vinha Equipe.',
-          'Na retirada, a equipe confere o adulto autorizado e o comprovante; sem conferência, a criança não sai. A foto da criança aparece no cartão para facilitar o reconhecimento.',
+          'No Vinha Equipe, leia o QR Code ou busque o nome da criança. O responsável e a sala da idade já vêm marcados: confira e confirme.',
+          'Criança nova entra na hora: nome, nascimento, responsável e telefone, em uma tela só. Não precisa esperar a secretaria.',
+          'A sessão abre sozinha 30 minutos antes e encerra sozinha depois do fim. Equipe incompleta e idade diferente da turma aparecem como aviso, sem impedir a entrada.',
+          'A criança só sai com um adulto autorizado. Se ele perdeu o comprovante, use “Sem comprovante”: a equipe confere o rosto ou o documento e a saída fica registrada no nome de quem liberou.',
           'Os responsáveis recebem um aviso no app quando a criança entra (com a sala e o horário) e quando sai (com o horário e quem retirou). O aviso nunca traz informações de saúde.',
         ],
         steps: [
-          'Em Hoje › Entrada e retirada, use “+ Registrar entrada” ou leia o QR no Vinha Equipe.',
-          'Para retirar, toque em “Confirmar retirada” no cartão da criança. Transferir sala, recuperar comprovante e proteger retirada ficam em “Mais ações”.',
+          'No painel, em Hoje, use “+ Registrar entrada” ou “Criança nova”.',
+          'Para a saída, use “Registrar saída” no cartão da criança. Trocar de sala, gerar novo comprovante e proteger a saída ficam em “Mais ações”.',
         ],
       },
       {
