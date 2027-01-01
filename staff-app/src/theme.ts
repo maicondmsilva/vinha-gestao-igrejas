@@ -6,7 +6,10 @@ import {vinhaColors as v, vinhaRadius as r, vinhaTouch} from '../../shared/desig
 export const colors = {
   brand: v.brand,
   brandDark: v.brandDark,
+  brandSoft: v.brandSoft,
   gold: v.gold,
+  goldDeep: v.goldDeep,
+  onBrand: v.onBrand,
   bg: v.bg,
   surface: v.surface,
   line: v.line,
@@ -52,6 +55,15 @@ export const ui = StyleSheet.create({
   error: {color: colors.danger, fontSize: 14},
   fieldError: {color: colors.danger, fontSize: 13, fontWeight: '600'},
   inputInvalid: {borderColor: colors.danger},
-  chip: {borderColor: colors.line, borderWidth: 1, borderRadius: r.pill, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: colors.surface},
+  chip: {
+    borderColor: colors.line,
+    borderWidth: 1,
+    borderRadius: r.pill,
+    minHeight: 42,
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    backgroundColor: colors.surface,
+  },
   chipOn: {backgroundColor: colors.brand, borderColor: colors.brand},
 });

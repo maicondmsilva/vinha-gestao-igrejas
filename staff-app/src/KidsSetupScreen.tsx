@@ -1,27 +1,12 @@
 import {useCallback, useEffect, useState} from 'react';
-import {ActivityIndicator, Alert, Pressable, ScrollView, Switch, Text, TextInput, View} from 'react-native';
+import {Alert, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View} from 'react-native';
 import {randomUUID} from 'expo-crypto';
 import {supabase} from './supabase';
 import KidsSessionEditor from './KidsSessionEditor';
 import {colors, ui} from './theme';
+import {Chip, Empty, Ghost, Loading, Notice, Primary, usePad} from './parts';
 import type {Unit} from './api';
-import {
-  describeSeries,
-  kidsRuleLabels,
-  kidsSetupError,
-  kidsTeamRoles,
-  openBeforeOptions,
-  seriesProblem,
-  weekdayShort,
-  type KidsSeries,
-  type KidsSeriesRoom,
-  type KidsSetup,
-  type KidsTeamRole,
-  type KidsReportRow,
-  occupancy,
-  rotationLetter,
-  sessionTimes,
-} from '../../shared/kids-setup.ts';
+import {isKidsSetup, kidsSetupError, occupancy, sessionTimes, type KidsReportRow, type KidsSetup} from '../../shared/kids-setup.ts';
 
 type Tab = 'sessions' | 'rooms' | 'classes';
 const tabs: [Tab, string][] = [
@@ -29,30 +14,15 @@ const tabs: [Tab, string][] = [
   ['rooms', 'Salas'],
   ['classes', 'Turmas'],
 ];
-const today = () => new Date().toISOString().slice(0, 10);
 const fmt = (iso: string) => new Date(iso).toLocaleString('pt-BR', {weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
 const timeMask = (v: string) => {
   const d = v.replace(/\D/g, '').slice(0, 4);
   return d.length <= 2 ? d : d.slice(0, 2) + ':' + d.slice(2);
 };
 
-function Chip({on, label, onPress}: {on: boolean; label: string; onPress: () => void}) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityState={{selected: on}} onPress={onPress} style={[ui.chip, on && ui.chipOn]}>
-      <Text style={{color: on ? '#fff' : colors.text, fontWeight: '700'}}>{label}</Text>
-    </Pressable>
-  );
-}
-function Ghost({label, onPress}: {label: string; onPress: () => void}) {
-  return (
-    <Pressable accessibilityRole="button" style={ui.ghost} onPress={onPress}>
-      <Text style={ui.ghostText}>{label}</Text>
-    </Pressable>
-  );
-}
-
 /** Vinha Equipe › Configurar Kids: salas, turmas, equipe fixa (sem precisar de sessão) e sessões que se repetem. */
-export default function KidsSetupScreen({org, unit, back, embedded = false}: {org: string; unit: Unit; back: () => void; embedded?: boolean}) {
+export default function KidsSetupScreen({org, unit}: {org: string; unit: Unit}) {
+  const pad = usePad();
   const [data, setData] = useState<KidsSetup | null>(null),
     [tab, setTab] = useState<Tab>('sessions'),
     [busy, setBusy] = useState(false),
@@ -61,8 +31,10 @@ export default function KidsSetupScreen({org, unit, back, embedded = false}: {or
   const load = useCallback(async () => {
     if (!supabase) return;
     const r = await supabase.rpc('kids_setup', {p_org: org, p_unit: unit.id, p_action: 'overview', p_data: {}});
-    if (r.error) setError(kidsSetupError(r.error.message));
-    else setData(r.data as KidsSetup);
+    if (r.error) return setError(kidsSetupError(r.error.message));
+    if (!isKidsSetup(r.data)) return setError('Não foi possível ler a configuração. Tente de novo.');
+    setError('');
+    setData(r.data);
   }, [org, unit.id]);
   useEffect(() => {
     void load();
@@ -106,22 +78,29 @@ export default function KidsSetupScreen({org, unit, back, embedded = false}: {or
     return true;
   };
   return (
-    <ScrollView contentContainerStyle={[ui.pad, {paddingTop: embedded ? 12 : 24}]} keyboardShouldPersistTaps="handled">
-      {!embedded && <Text style={ui.over}>KIDS · {unit.name.toUpperCase()}</Text>}
-      {!embedded && <Text style={ui.h1}>Configurar Kids</Text>}
+    <ScrollView
+      contentContainerStyle={pad}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={<RefreshControl refreshing={false} onRefresh={() => void load()} colors={[colors.brand]} />}
+    >
       <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8}}>
         {tabs.map(([k, l]) => (
-          <Chip key={k} on={tab === k} label={l} onPress={() => setTab(k)} />
+          <Chip
+            key={k}
+            on={tab === k}
+            label={l}
+            onPress={() => {
+              setTab(k);
+              setError('');
+              setNotice('');
+            }}
+          />
         ))}
       </View>
-      {!!error && (
-        <Text accessibilityRole="alert" style={ui.error}>
-          {error}
-        </Text>
-      )}
-      {!!notice && <Text style={{color: colors.ok, fontWeight: '700'}}>{notice}</Text>}
+      {!!error && <Notice tone="danger" text={error} retry={data ? undefined : () => void load()} />}
+      {!!notice && <Notice tone="ok" text={notice} />}
       {!data ? (
-        <ActivityIndicator color={colors.brand} />
+        !error && <Loading label="Buscando a configuração…" />
       ) : tab === 'rooms' ? (
         <Rooms data={data} busy={busy} op={op} setup={setup} />
       ) : tab === 'classes' ? (
@@ -140,7 +119,6 @@ export default function KidsSetupScreen({org, unit, back, embedded = false}: {or
           }}
         />
       )}
-      {!embedded && <Ghost label="Voltar" onPress={back} />}
     </ScrollView>
   );
 }
@@ -156,20 +134,45 @@ function confirmDelete(what: string, run: () => void) {
   ]);
 }
 
-function ItemActions({locked, busy, editing, onEdit, onDelete}: {locked?: boolean; busy: boolean; editing: boolean; onEdit: () => void; onDelete: () => void}) {
+/** Com entradas ou reservas não dá para excluir: desativa, com a mesma regra do painel. */
+function confirmDeactivate(what: string, text: string, run: () => void) {
+  Alert.alert('Desativar ' + what + '?', text, [
+    {text: 'Cancelar', style: 'cancel'},
+    {text: 'Desativar', style: 'destructive', onPress: run},
+  ]);
+}
+const leavesDates = 'Sai das próximas datas e das repetições. O histórico continua nos relatórios.';
+
+function ItemActions({
+  locked,
+  active,
+  busy,
+  onEdit,
+  onDelete,
+  onDeactivate,
+}: {
+  locked?: boolean;
+  active: boolean;
+  busy: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+  onDeactivate: () => void;
+}) {
   return (
     <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center'}}>
-      {!editing && (
-        <Pressable accessibilityRole="button" disabled={busy} onPress={onEdit} style={ui.chip}>
-          <Text style={{color: colors.brand, fontWeight: '800'}}>Editar</Text>
+      <Pressable accessibilityRole="button" disabled={busy} onPress={onEdit} style={ui.chip}>
+        <Text style={{color: colors.brand, fontWeight: '800'}}>Editar</Text>
+      </Pressable>
+      {!locked ? (
+        <Pressable accessibilityRole="button" disabled={busy} onPress={onDelete} style={[ui.chip, {borderColor: colors.danger}]}>
+          <Text style={{color: colors.danger, fontWeight: '800'}}>Excluir</Text>
         </Pressable>
-      )}
-      {locked ? (
-        <Text style={[ui.copy, {fontSize: 12}]}>Tem histórico: desative em vez de excluir.</Text>
       ) : (
-        <Pressable accessibilityRole="button" disabled={busy} onPress={onDelete} style={[ui.chip, {borderColor: colors.warn}]}>
-          <Text style={{color: colors.warn, fontWeight: '800'}}>Excluir</Text>
-        </Pressable>
+        active && (
+          <Pressable accessibilityRole="button" disabled={busy} onPress={onDeactivate} style={[ui.chip, {borderColor: colors.warn}]}>
+            <Text style={{color: colors.warn, fontWeight: '800'}}>Desativar</Text>
+          </Pressable>
+        )
       )}
     </View>
   );
@@ -177,6 +180,8 @@ function ItemActions({locked, busy, editing, onEdit, onDelete}: {locked?: boolea
 
 function Rooms({data, busy, op, setup}: {data: KidsSetup; busy: boolean; op: Op; setup: Setup}) {
   const [form, setForm] = useState<{id: string; version: number; name: string; location: string; capacity: string; active: boolean} | null>(null);
+  const roomOff = (r: KidsSetup['rooms'][number]) =>
+    confirmDeactivate('a sala ' + r.name, leavesDates, () => void setup('room_deactivate', {id: r.id}, 'Sala desativada.'));
   const blank = {id: '', version: 0, name: '', location: '', capacity: '15', active: true};
   const f = form || blank;
   async function save() {
@@ -211,9 +216,10 @@ function Rooms({data, busy, op, setup}: {data: KidsSetup; busy: boolean; op: Op;
         onChangeText={(v) => setForm({...f, location: v})}
         maxLength={80}
       />
+      <Text style={ui.label}>Vagas</Text>
       <TextInput
+        accessibilityLabel="Vagas"
         style={ui.input}
-        placeholder="Vagas"
         keyboardType="number-pad"
         value={f.capacity}
         onChangeText={(v) => setForm({...f, capacity: v.replace(/\D/g, '').slice(0, 3)})}
@@ -245,24 +251,21 @@ function Rooms({data, busy, op, setup}: {data: KidsSetup; busy: boolean; op: Op;
                 </Text>
               </View>
               <Switch
+                trackColor={{true: colors.brand, false: colors.line}}
+                thumbColor={colors.surface}
                 accessibilityLabel={'Sala ativa: ' + r.name}
                 value={r.active}
                 disabled={busy}
                 onValueChange={(v) =>
-                  void op(
-                    'room',
-                    r.id,
-                    r.version,
-                    {name: r.name, location: r.location, capacity: r.capacity, active: v},
-                    v ? 'Sala ativada.' : 'Sala desativada.',
-                  )
+                  !v ? roomOff(r) : void op('room', r.id, r.version, {name: r.name, location: r.location, capacity: r.capacity, active: v}, 'Sala ativada.')
                 }
               />
             </View>
             <ItemActions
               locked={r.locked}
+              active={r.active}
               busy={busy}
-              editing={false}
+              onDeactivate={() => roomOff(r)}
               onEdit={() => setForm({id: r.id, version: r.version, name: r.name, location: r.location || '', capacity: String(r.capacity), active: r.active})}
               onDelete={() => confirmDelete('a sala ' + r.name, () => void setup('room_delete', {id: r.id}, 'Sala excluída.'))}
             />
@@ -276,6 +279,8 @@ function Rooms({data, busy, op, setup}: {data: KidsSetup; busy: boolean; op: Op;
 
 function Classes({data, busy, op, setup}: {data: KidsSetup; busy: boolean; op: Op; setup: Setup}) {
   const [form, setForm] = useState<{id: string; version: number; name: string; minY: string; maxY: string; active: boolean} | null>(null);
+  const classOff = (c: KidsSetup['classes'][number]) =>
+    confirmDeactivate('a turma ' + c.name, leavesDates, () => void setup('class_deactivate', {id: c.id}, 'Turma desativada.'));
   const f = form || {id: '', version: 0, name: '', minY: '3', maxY: '6', active: true};
   const invalid = busy || f.name.trim().length < 2 || f.minY === '' || f.maxY === '' || Number(f.maxY) < Number(f.minY);
   async function save() {
@@ -340,24 +345,23 @@ function Classes({data, busy, op, setup}: {data: KidsSetup; busy: boolean; op: O
                 </Text>
               </View>
               <Switch
+                trackColor={{true: colors.brand, false: colors.line}}
+                thumbColor={colors.surface}
                 accessibilityLabel={'Turma ativa: ' + c.name}
                 value={c.active}
                 disabled={busy}
                 onValueChange={(v) =>
-                  void op(
-                    'class',
-                    c.id,
-                    c.version,
-                    {name: c.name, minMonths: c.minMonths, maxMonths: c.maxMonths, active: v},
-                    v ? 'Turma ativada.' : 'Turma desativada.',
-                  )
+                  !v
+                    ? classOff(c)
+                    : void op('class', c.id, c.version, {name: c.name, minMonths: c.minMonths, maxMonths: c.maxMonths, active: v}, 'Turma ativada.')
                 }
               />
             </View>
             <ItemActions
               locked={c.locked}
+              active={c.active}
               busy={busy}
-              editing={false}
+              onDeactivate={() => classOff(c)}
               onEdit={() =>
                 setForm({
                   id: c.id,
@@ -423,7 +427,7 @@ function Sessions({
   return (
     <>
       <KidsSessionEditor data={data} busy={busy} setup={setup} org={org} unit={unit} />
-      <Text style={ui.over}>PRÓXIMAS DATAS</Text>
+      <Text style={[ui.h2, {marginTop: 8}]}>Próximas datas</Text>
       {!data.sessions.length ? (
         <Text style={ui.copy}>Nenhuma sessão nos próximos dias.</Text>
       ) : (
@@ -498,7 +502,7 @@ function Sessions({
               </View>
             ) : (
               <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center'}}>
-                {s.status === 'draft' && (
+                {s.status === 'draft' && Date.parse(s.startsAt) <= Date.now() + 2 * 3600000 && (
                   <Pressable
                     accessibilityRole="button"
                     disabled={busy}
@@ -527,13 +531,28 @@ function Sessions({
                     <Text style={{color: colors.brand, fontWeight: '800'}}>Editar</Text>
                   </Pressable>
                 )}
-                {s.locked ? (
-                  <Text style={[ui.copy, {fontSize: 12}]}>Já tem lançamentos: o histórico fica guardado.</Text>
-                ) : (
+                {s.status === 'open' ? (
+                  <Text style={[ui.copy, {fontSize: 14, flex: 1}]}>Em andamento. Para encerrar, use a aba Recepção.</Text>
+                ) : s.locked ? (
                   <Pressable
                     accessibilityRole="button"
                     disabled={busy}
                     style={[ui.chip, {borderColor: colors.warn}]}
+                    onPress={() =>
+                      confirmDeactivate(
+                        'a sessão ' + s.name,
+                        'Ela tem entradas ou reservas: sai das listas e continua nos relatórios.',
+                        () => void setup('session_archive', {id: s.id}, 'Sessão desativada.'),
+                      )
+                    }
+                  >
+                    <Text style={{color: colors.warn, fontWeight: '800'}}>Desativar</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={busy}
+                    style={[ui.chip, {borderColor: colors.danger}]}
                     onPress={() =>
                       confirmDelete(
                         'a sessão ' + s.name,
@@ -541,7 +560,7 @@ function Sessions({
                       )
                     }
                   >
-                    <Text style={{color: colors.warn, fontWeight: '800'}}>Excluir</Text>
+                    <Text style={{color: colors.danger, fontWeight: '800'}}>Excluir</Text>
                   </Pressable>
                 )}
               </View>

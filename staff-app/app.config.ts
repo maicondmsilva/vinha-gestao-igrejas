@@ -12,11 +12,13 @@ if (process.env.EAS_BUILD_PROFILE === 'production' && process.env.EAS_BUILD_PLAT
 const config: ExpoConfig = {
   name: 'Vinha Equipe',
   slug: 'vinha-equipe',
+  ...(process.env.EXPO_OWNER ? {owner: process.env.EXPO_OWNER} : {}),
   scheme: 'vinha-equipe',
   // Single source: package.json (also sent to the platform in x-vinha-client and /api/app/compat).
   version: pkg.version,
   orientation: 'portrait',
-  userInterfaceStyle: 'automatic',
+  // As telas são sempre claras: com "automatic", campos e avisos do sistema ficariam escuros sobre fundo claro.
+  userInterfaceStyle: 'light',
   icon: './assets/icon.png',
   ios: {
     bundleIdentifier: bundleIdentifier || 'com.vinha.equipe.preview',
@@ -38,6 +40,8 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-secure-store',
+    // Mesma marca, tamanho e fundo de src/Opening.tsx: a tela do sistema emenda na abertura sem piscar.
+    ['expo-splash-screen', {backgroundColor: '#163d2f', image: './assets/splash-icon.png', imageWidth: 120}],
     ['expo-camera', {cameraPermission: 'A câmera lê o QR Code dos ingressos e das retiradas na entrada do evento.', recordAudioAndroid: false}],
   ],
   runtimeVersion: {policy: 'appVersion'},

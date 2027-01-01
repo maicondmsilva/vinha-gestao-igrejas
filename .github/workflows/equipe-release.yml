@@ -1,0 +1,67 @@
+name: Vinha Equipe
+
+# Aplicativo da equipe (um só para todos os ministérios):
+#  - "atualizar": envia telas e textos novos para quem já tem o app instalado, sem passar pela loja.
+#  - "gerar-teste": gera o APK de teste e mostra o link direto.
+#  - "link-apk": mostra de novo o link dos últimos APKs prontos.
+# Usa os mesmos segredos do robô "Aplicativos dos ministérios".
+on:
+  workflow_dispatch:
+    inputs:
+      acao:
+        description: 'O que fazer'
+        type: choice
+        options: [atualizar, gerar-teste, link-apk]
+        default: atualizar
+      mensagem:
+        description: 'Resumo da atualização'
+        required: false
+        default: 'Melhorias do Vinha Equipe'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: equipe-release
+  cancel-in-progress: false
+
+jobs:
+  equipe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: staff-app
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      VINHA_APPS_MANIFEST_TOKEN: ${{ secrets.VINHA_APPS_MANIFEST_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      # Endereço e chave públicos do banco vêm da Central; nenhum app de ministério é alterado.
+      - name: Buscar endereço público do banco
+        env:
+          VINHA_APP_ONLY: nenhum
+        run: node ../android-app/scripts/sync-ministry-apps.mjs
+      - name: Preparar projeto no Expo
+        env:
+          EXPO_PROJECT_ID: ${{ secrets.EXPO_PROJECT_ID }}
+        run: node scripts/eas-prepare.mjs
+      - name: Enviar atualização
+        if: inputs.acao == 'atualizar'
+        env:
+          MENSAGEM: ${{ inputs.mensagem }}
+        run: |
+          npx --yes eas-cli@latest update --channel production --message "$MENSAGEM" --non-interactive
+          npx --yes eas-cli@latest update --channel preview --message "$MENSAGEM" --non-interactive
+      - name: Gerar APK de teste
+        if: inputs.acao == 'gerar-teste'
+        run: |
+          npx --yes eas-cli@latest build --profile preview --platform android --non-interactive --wait --json > build.json
+          node ../android-app/scripts/eas-apk-link.mjs < build.json
+      - name: Link direto do APK
+        if: inputs.acao == 'link-apk'
+        run: npx --yes eas-cli@latest build:list --platform android --status finished --limit 3 --json --non-interactive | node ../android-app/scripts/eas-apk-link.mjs

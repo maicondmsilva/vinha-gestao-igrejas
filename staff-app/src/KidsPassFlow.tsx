@@ -1,9 +1,10 @@
 import {useState} from 'react';
-import {ActivityIndicator, Pressable, Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
 import {CameraView, useCameraPermissions} from 'expo-camera';
 import {randomUUID} from 'expo-crypto';
 import {supabase} from './supabase';
 import {colors, ui} from './theme';
+import {Check, Ghost, Primary} from './parts';
 import KidsChildPhoto from './KidsChildPhoto';
 import {kidsPassCode, receptionError, type KidsPass} from '../../shared/kids-reception.ts';
 
@@ -61,21 +62,12 @@ export default function KidsPassFlow({org, unit, done, fail}: {org: string; unit
         {permission?.granted ? (
           <CameraView style={{flex: 1}} facing="back" barcodeScannerSettings={{barcodeTypes: ['qr']}} onBarcodeScanned={(s) => void read(s.data || '')} />
         ) : (
-          <Pressable accessibilityRole="button" style={ui.primary} onPress={() => void requestPermission()}>
-            <Text style={ui.primaryText}>Permitir a câmera</Text>
-          </Pressable>
+          <Primary label="Permitir a câmera" icon="camera-outline" onPress={() => void requestPermission()} />
         )}
-        <Pressable accessibilityRole="button" style={ui.ghost} onPress={() => setScanning(false)}>
-          <Text style={ui.ghostText}>Cancelar leitura</Text>
-        </Pressable>
+        <Ghost label="Cancelar leitura" onPress={() => setScanning(false)} />
       </View>
     );
-  if (!pass)
-    return (
-      <Pressable accessibilityRole="button" disabled={busy} style={[ui.primary, {minHeight: 64}]} onPress={() => setScanning(true)}>
-        {busy ? <ActivityIndicator color="#fff" /> : <Text style={[ui.primaryText, {fontSize: 18}]}>Ler QR Code da reserva</Text>}
-      </Pressable>
-    );
+  if (!pass) return <Primary label="Ler QR Code da reserva" icon="qr-code-outline" busy={busy} style={{minHeight: 64}} onPress={() => setScanning(true)} />;
   const entering = !pass.attendance,
     out = pass.attendance?.status === 'out';
   return (
@@ -109,43 +101,15 @@ export default function KidsPassFlow({org, unit, done, fail}: {org: string; unit
               <Text style={ui.copy}>{g.temporary ? 'Responsável temporário até ' + String(g.validUntil).split('-').reverse().join('/') : g.relationship}</Text>
             </Pressable>
           ))}
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityState={{checked}}
+          <Check
+            on={checked}
+            label={`Conferi a identidade (documento ou rosto) de quem está ${entering ? 'trazendo' : 'buscando'}`}
             onPress={() => setChecked(!checked)}
-            style={{flexDirection: 'row', gap: 10, alignItems: 'center'}}
-          >
-            <View
-              style={{
-                width: 24,
-                height: 24,
-                borderRadius: 7,
-                borderWidth: 2,
-                borderColor: colors.brand,
-                backgroundColor: checked ? colors.brand : 'transparent',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              {checked && <Text style={{color: '#fff', fontWeight: '900'}}>✓</Text>}
-            </View>
-            <Text style={[ui.copy, {color: colors.text, flex: 1}]}>
-              Conferi a identidade (documento ou rosto) de quem está {entering ? 'trazendo' : 'buscando'}
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            disabled={busy || !guardian || !checked}
-            style={[ui.primary, (busy || !guardian || !checked) && {opacity: 0.5}]}
-            onPress={() => void confirm()}
-          >
-            {busy ? <ActivityIndicator color="#fff" /> : <Text style={ui.primaryText}>{entering ? 'Confirmar entrada' : 'Confirmar saída'}</Text>}
-          </Pressable>
+          />
+          <Primary label={entering ? 'Confirmar entrada' : 'Confirmar saída'} busy={busy} disabled={!guardian || !checked} onPress={() => void confirm()} />
         </>
       )}
-      <Pressable accessibilityRole="button" style={ui.ghost} onPress={() => setPass(null)}>
-        <Text style={ui.ghostText}>Ler outro QR Code</Text>
-      </Pressable>
+      <Ghost label="Ler outro QR Code" icon="qr-code-outline" onPress={() => setPass(null)} />
     </View>
   );
 }

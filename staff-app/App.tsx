@@ -1,233 +1,416 @@
-import {useEffect, useState} from 'react';
-import {ActivityIndicator, Platform, Pressable, ScrollView, StatusBar as NativeStatusBar, Text, TextInput, View} from 'react-native';
+import {useCallback, useEffect, useState} from 'react';
+import {KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, View} from 'react-native';
+import {SafeAreaProvider, useSafeAreaInsets} from 'react-native-safe-area-context';
+import * as SecureStore from 'expo-secure-store';
 import {StatusBar} from 'expo-status-bar';
 import type {Session} from '@supabase/supabase-js';
 import {configured, supabase} from './src/supabase';
-import {compat, ministries, myAccess, type Ministry, type Unit} from './src/api';
+import {apiBase, appVersion, compat, ministries, myAccess, type Ministry, type Unit} from './src/api';
 import type {StaffUnitAccess} from '../shared/contract/staff.ts';
 import {staffRoleLabel as roleLabel} from '../shared/contract/staff.ts';
 import type {CompatResponse} from '../shared/contract/apps.ts';
 import {colors, ui} from './src/theme';
+import {Empty, Ghost, Header, Icon, Loading, Notice, Primary, usePad, VinhaMark, type IconName} from './src/parts';
+import Opening from './src/Opening';
 import PushComposer from './src/PushComposer';
 import TicketScanner from './src/TicketScanner';
 import VisitorForm from './src/VisitorForm';
 import KidsHub from './src/KidsHub';
 
 type Screen = 'home' | 'push' | 'tickets' | 'kids' | 'visitor';
+/** Última igreja usada neste aparelho: quem serve sempre no mesmo lugar não escolhe de novo a cada culto. */
+const lastPlace = 'vinha.equipe.last';
+const hasTask = (u: StaffUnitAccess) => u.checkin || u.push || u.kids || u.visitors || u.kidsConfigure;
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null),
     [ready, setReady] = useState(!supabase),
+    [waited, setWaited] = useState(false),
+    [opening, setOpening] = useState(true),
     [version, setVersion] = useState<CompatResponse | null>(null);
+  const opened = useCallback(() => setOpening(false), []);
   // The platform can retire an old build before an API change reaches it (offline: keep working).
   useEffect(() => {
     void compat().then(setVersion);
   }, []);
   useEffect(() => {
     if (!supabase) return;
-    supabase.auth.getSession().then(({data}) => {
-      setSession(data.session);
-      setReady(true);
-    });
+    // Sem internet a renovação da sessão pode demorar: a abertura não fica presa.
+    const limit = setTimeout(() => setWaited(true), 5000);
+    supabase.auth
+      .getSession()
+      .then(({data}) => setSession(data.session))
+      .catch(() => undefined)
+      .finally(() => {
+        clearTimeout(limit);
+        setReady(true);
+      });
     const {data} = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
+    return () => {
+      clearTimeout(limit);
+      data.subscription.unsubscribe();
+    };
   }, []);
   return (
-    // Top inset: status bar height on Android, notch area on iOS.
-    <View style={[ui.screen, {paddingTop: Platform.OS === 'android' ? NativeStatusBar.currentHeight || 24 : 48}]}>
-      <StatusBar style="dark" />
-      {version?.status === 'update_required' ? (
-        <View style={ui.pad}>
-          <Text style={ui.over}>VINHA EQUIPE</Text>
-          <Text style={ui.h1}>Atualize o aplicativo</Text>
-          <Text style={ui.copy}>{version.message}</Text>
-        </View>
-      ) : !configured ? (
-        <View style={ui.pad}>
-          <Text style={ui.h1}>Vinha Equipe</Text>
-          <Text style={ui.copy}>Este aplicativo ainda não foi configurado com o servidor da Vinha.</Text>
-        </View>
-      ) : !ready ? (
-        <ActivityIndicator style={{marginTop: 80}} color={colors.brand} />
-      ) : !session ? (
-        <Login />
-      ) : (
-        <>
-          {version?.status === 'update_available' && <Text style={[ui.copy, {paddingHorizontal: 20, paddingTop: 8}]}>{version.message}</Text>}
-          <Workspace email={session.user.email || ''} />
-        </>
-      )}
-    </View>
+    <SafeAreaProvider>
+      <View style={ui.screen}>
+        <StatusBar style="light" />
+        {version?.status === 'update_required' ? (
+          <Message title="Atualize o aplicativo" icon="cloud-download-outline" text={version.message} />
+        ) : !configured ? (
+          <Message title="Vinha Equipe" icon="construct-outline" text="Este aplicativo ainda não foi configurado com o servidor da Vinha." />
+        ) : !ready ? (
+          <>
+            <Header title="Vinha Equipe" />
+            <Loading label="Conferindo sua conta…" />
+          </>
+        ) : !session ? (
+          <Login />
+        ) : (
+          <Workspace key={session.user.id} user={session.user} update={version?.status === 'update_available' ? version.message : ''} />
+        )}
+        {opening && <Opening ready={ready || waited} onDone={opened} />}
+      </View>
+    </SafeAreaProvider>
+  );
+}
+
+function Message({title, text, icon}: {title: string; text: string; icon: IconName}) {
+  return (
+    <>
+      <Header title="Vinha Equipe" />
+      <View style={ui.pad}>
+        <Empty icon={icon} title={title} text={text} />
+      </View>
+    </>
   );
 }
 
 function Login() {
+  const inset = useSafeAreaInsets();
   const [email, setEmail] = useState(''),
     [password, setPassword] = useState(''),
+    [visible, setVisible] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   async function submit() {
     if (busy || !supabase) return;
+    if (!email.trim() || !password) return setError('Preencha o e-mail e a senha.');
     setBusy(true);
     setError('');
     const r = await supabase.auth.signInWithPassword({email: email.trim(), password});
-    if (r.error) setError(r.error.message.includes('Invalid') ? 'E-mail ou senha incorretos.' : 'Não foi possível entrar agora.');
+    if (r.error)
+      setError(
+        r.error.message.includes('Invalid')
+          ? 'E-mail ou senha incorretos.'
+          : r.error.status
+            ? 'Não foi possível entrar agora. Tente de novo em instantes.'
+            : 'Sem conexão. Confira a internet e tente de novo.',
+      );
     setBusy(false);
   }
   return (
-    <ScrollView contentContainerStyle={[ui.pad, {paddingTop: 60}]} keyboardShouldPersistTaps="handled">
-      <Text style={ui.over}>VINHA EQUIPE</Text>
-      <Text style={ui.h1}>A operação do culto na palma da mão</Text>
-      <Text style={ui.copy}>Entre com a mesma conta que você usa no painel da Vinha.</Text>
-      <Text style={ui.label}>E-mail</Text>
-      <TextInput style={ui.input} autoCapitalize="none" autoComplete="email" keyboardType="email-address" value={email} onChangeText={setEmail} />
-      <Text style={ui.label}>Senha</Text>
-      <TextInput style={ui.input} secureTextEntry autoComplete="password" value={password} onChangeText={setPassword} onSubmitEditing={() => void submit()} />
-      {!!error && <Text style={ui.error}>{error}</Text>}
-      <Pressable accessibilityRole="button" style={[ui.primary, busy && {opacity: 0.6}]} disabled={busy} onPress={() => void submit()}>
-        {busy ? <ActivityIndicator color="#fff" /> : <Text style={ui.primaryText}>Entrar</Text>}
-      </Pressable>
-    </ScrollView>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{flex: 1, backgroundColor: colors.brandDark}}>
+      <ScrollView contentContainerStyle={{flexGrow: 1}} keyboardShouldPersistTaps="handled" bounces={false}>
+        <View
+          style={{flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: 14, paddingTop: inset.top + 36, paddingBottom: 36, paddingHorizontal: 24}}
+        >
+          <VinhaMark size={88} />
+          <Text accessibilityRole="header" style={{color: colors.onBrand, fontSize: 28, fontWeight: '800'}}>
+            Vinha Equipe
+          </Text>
+          <Text style={{color: colors.brandSoft, fontSize: 16, lineHeight: 23, textAlign: 'center'}}>A operação do culto na palma da mão</Text>
+        </View>
+        <View style={{backgroundColor: colors.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24, paddingBottom: inset.bottom + 24, gap: 12}}>
+          <Text style={ui.copy}>Entre com a mesma conta que você usa no painel da Vinha.</Text>
+          <Text style={ui.label}>E-mail</Text>
+          <TextInput
+            accessibilityLabel="E-mail"
+            style={ui.input}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="email"
+            keyboardType="email-address"
+            value={email}
+            onChangeText={setEmail}
+          />
+          <Text style={ui.label}>Senha</Text>
+          <View>
+            <TextInput
+              accessibilityLabel="Senha"
+              style={[ui.input, {paddingRight: 56}]}
+              secureTextEntry={!visible}
+              autoCapitalize="none"
+              autoComplete="password"
+              value={password}
+              onChangeText={setPassword}
+              onSubmitEditing={() => void submit()}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={visible ? 'Ocultar senha' : 'Mostrar senha'}
+              onPress={() => setVisible(!visible)}
+              style={{position: 'absolute', right: 2, top: 1, width: 48, height: 48, alignItems: 'center', justifyContent: 'center'}}
+            >
+              <Icon name={visible ? 'eye-off-outline' : 'eye-outline'} color={colors.muted} />
+            </Pressable>
+          </View>
+          {!!error && <Notice tone="danger" text={error} />}
+          <Primary label="Entrar" busy={busy} onPress={() => void submit()} style={{marginTop: 4}} />
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => void Linking.openURL(apiBase + '/recuperar-acesso')}
+            style={{minHeight: 44, alignItems: 'center', justifyContent: 'center'}}
+          >
+            <Text style={{color: colors.brand, fontWeight: '700', fontSize: 15}}>Esqueci minha senha</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
-function Workspace({email}: {email: string}) {
+function Workspace({user, update}: {user: Session['user']; update: string}) {
+  const email = user.email || '',
+    pad = usePad();
   const [list, setList] = useState<Ministry[] | null>(null),
     [error, setError] = useState(''),
+    [attempt, setAttempt] = useState(0),
     [ministry, setMinistry] = useState<Ministry | null>(null),
     [unit, setUnit] = useState<Unit | null>(null),
     [access, setAccess] = useState<StaffUnitAccess[] | null>(null),
+    [switching, setSwitching] = useState(false),
     [screen, setScreen] = useState<Screen>('home');
+  // Quem tocou em "Trocar" escolhe a igreja na lista; a última usada só vale ao abrir o app.
   const chooseMinistry = (m: Ministry | null) => {
+    setSwitching(true);
     setAccess(null);
     setUnit(null);
     setMinistry(m);
   };
   useEffect(() => {
-    ministries()
-      .then((m) => {
-        setList(m);
-        if (m.length === 1) chooseMinistry(m[0]);
-      })
-      .catch((e) => setError((e as Error).message));
-  }, []);
-  // What this person may do in each church comes from the platform (Comunicação → Equipe e fuso horário).
+    if (ministry && unit) void SecureStore.setItemAsync(lastPlace, JSON.stringify([ministry.organization_id, unit.id])).catch(() => undefined);
+  }, [ministry, unit]);
+  const retry = () => {
+    setError('');
+    setAttempt((n) => n + 1);
+  };
   useEffect(() => {
-    if (!ministry) return;
     let live = true;
-    myAccess(ministry.organization_id)
-      .then((all) => {
+    Promise.all([ministries(), readLast()])
+      .then(([m, last]) => {
         if (!live) return;
-        const units = all.filter((u) => u.checkin || u.push || u.kids || u.visitors || u.kidsConfigure);
-        setAccess(units);
-        setUnit(units.length === 1 ? units[0] : units.find((u) => u.id === ministry.default_unit_id) || null);
+        setList(m);
+        const start = m.length === 1 ? m[0] : m.find((x) => x.organization_id === last[0]);
+        if (start) setMinistry((now) => now || start);
       })
       .catch((e) => live && setError((e as Error).message));
     return () => {
       live = false;
     };
-  }, [ministry]);
+  }, [attempt]);
+  // What this person may do in each church comes from the platform (Configurações → Usuários e permissões).
+  useEffect(() => {
+    if (!ministry) return;
+    let live = true;
+    Promise.all([myAccess(ministry.organization_id), readLast()])
+      .then(([all, last]) => {
+        if (!live) return;
+        const units = all.filter(hasTask);
+        setAccess(units);
+        const saved = last[0] === ministry.organization_id ? units.find((u) => u.id === last[1]) : undefined;
+        const usual = switching ? null : saved || units.find((u) => u.id === ministry.default_unit_id) || null;
+        setUnit((now) => (units.length === 1 ? units[0] : units.find((u) => u.id === now?.id) || usual));
+      })
+      .catch((e) => live && setError((e as Error).message));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ministry, attempt]);
   const here = access?.find((u) => u.id === unit?.id);
   const signOut = () => void supabase?.auth.signOut({scope: 'local'});
+  const home = () => setScreen('home');
+  if (ministry && unit && screen !== 'home') {
+    if (screen === 'push') return <PushComposer org={ministry.organization_id} unit={unit} back={home} />;
+    if (screen === 'visitor') return <VisitorForm org={ministry.organization_id} unit={unit} back={home} />;
+    if (screen === 'kids')
+      return (
+        <KidsHub
+          org={ministry.organization_id}
+          unit={unit}
+          canOperate={!!here?.kids}
+          canConfigure={!!here?.kidsConfigure}
+          canStation={!!here?.kidsStations}
+          back={home}
+        />
+      );
+    return <TicketScanner org={ministry.organization_id} unit={unit} back={home} />;
+  }
   if (error)
     return (
-      <View style={ui.pad}>
-        <Text style={ui.error}>{error}</Text>
-        <Ghost label="Sair" onPress={signOut} />
-      </View>
+      <>
+        <Header title="Vinha Equipe" />
+        <View style={ui.pad}>
+          <Notice tone="danger" text={error} retry={retry} />
+          <Ghost label="Sair da conta" icon="log-out-outline" onPress={signOut} />
+        </View>
+      </>
     );
-  if (!list) return <ActivityIndicator style={{marginTop: 80}} color={colors.brand} />;
+  if (!list || (ministry && !access))
+    return (
+      <>
+        <Header title="Vinha Equipe" />
+        <Loading label="Buscando suas igrejas…" />
+      </>
+    );
   if (!list.length)
     return (
-      <View style={[ui.pad, {paddingTop: 40}]}>
-        <Text style={ui.h1}>Nenhuma equipe encontrada</Text>
-        <Text style={ui.copy}>{email} não tem função de equipe em nenhum ministério. Peça acesso à secretaria ou à administração da igreja.</Text>
-        <Ghost label="Sair" onPress={signOut} />
-      </View>
+      <>
+        <Header title="Vinha Equipe" />
+        <ScrollView contentContainerStyle={pad}>
+          <Empty
+            icon="people-outline"
+            title="Nenhuma equipe encontrada"
+            text={`${email} não tem função de equipe em nenhum ministério. Peça acesso à secretaria ou à administração da igreja.`}
+          >
+            <Ghost label="Conferir de novo" icon="refresh" onPress={retry} />
+          </Empty>
+          <Ghost label="Sair da conta" icon="log-out-outline" onPress={signOut} />
+        </ScrollView>
+      </>
     );
-  if (ministry && !access) return <ActivityIndicator style={{marginTop: 80}} color={colors.brand} />;
   if (ministry && access && !access.length)
     return (
-      <View style={[ui.pad, {paddingTop: 40}]}>
-        <Text style={ui.over}>{ministry.organization_name.toUpperCase()}</Text>
-        <Text style={ui.h1}>Sem tarefas liberadas</Text>
-        <Text style={ui.copy}>
-          Você ainda não pode validar entradas, operar o Kids nem enviar push em nenhuma igreja deste ministério. A administração libera em Comunicação → Equipe
-          e fuso horário.
-        </Text>
-        {list.length > 1 && <Ghost label="Trocar ministério" onPress={() => chooseMinistry(null)} />}
-        <Ghost label="Sair" onPress={signOut} />
-      </View>
+      <>
+        <Header over={ministry.organization_name} title="Vinha Equipe" />
+        <ScrollView contentContainerStyle={pad}>
+          <Empty
+            icon="lock-closed-outline"
+            title="Sem tarefas liberadas"
+            text="Você ainda não pode validar entradas, cadastrar visitantes, operar o Kids nem enviar push. A administração libera no painel, em Configurações → Usuários e permissões."
+          >
+            <Ghost label="Conferir de novo" icon="refresh" onPress={retry} />
+          </Empty>
+          {list.length > 1 && <Ghost label="Trocar ministério" icon="swap-horizontal" onPress={() => chooseMinistry(null)} />}
+          <Ghost label="Sair da conta" icon="log-out-outline" onPress={signOut} />
+        </ScrollView>
+      </>
     );
   if (!ministry || !unit)
     return (
-      <ScrollView contentContainerStyle={[ui.pad, {paddingTop: 40}]}>
-        <Text style={ui.over}>{ministry ? 'ESCOLHA A IGREJA' : 'ESCOLHA O MINISTÉRIO'}</Text>
-        <Text style={ui.h1}>{ministry ? ministry.organization_name : 'Onde você vai servir hoje?'}</Text>
-        {(ministry ? access || [] : list).map((item) => {
-          const id = 'organization_id' in item ? item.organization_id : item.id,
-            name = 'organization_name' in item ? item.organization_name : item.name;
-          return (
-            <Pressable
-              key={id}
-              accessibilityRole="button"
-              style={ui.card}
-              onPress={() => (ministry ? setUnit(item as Unit) : chooseMinistry(item as Ministry))}
-            >
-              <Text style={ui.h2}>{name}</Text>
-              {'role' in item && <Text style={ui.copy}>{roleLabel[item.role] || item.role}</Text>}
-            </Pressable>
-          );
-        })}
-        {ministry && list.length > 1 && <Ghost label="Trocar ministério" onPress={() => chooseMinistry(null)} />}
-        <Ghost label="Sair" onPress={signOut} />
-      </ScrollView>
+      <>
+        <Header over={ministry ? ministry.organization_name : 'Vinha Equipe'} title={ministry ? 'Em qual igreja você está?' : 'Onde você vai servir hoje?'} />
+        <ScrollView contentContainerStyle={pad}>
+          {(ministry ? access || [] : list).map((item) => {
+            const id = 'organization_id' in item ? item.organization_id : item.id,
+              name = 'organization_name' in item ? item.organization_name : item.name;
+            return (
+              <Row
+                key={id}
+                icon={ministry ? 'business-outline' : 'people-outline'}
+                title={name}
+                text={'role' in item ? roleLabel[item.role] || item.role : undefined}
+                onPress={() => (ministry ? setUnit(item as Unit) : chooseMinistry(item as Ministry))}
+              />
+            );
+          })}
+          {ministry && list.length > 1 && <Ghost label="Trocar ministério" icon="swap-horizontal" onPress={() => chooseMinistry(null)} />}
+          <Ghost label="Sair da conta" icon="log-out-outline" onPress={signOut} />
+        </ScrollView>
+      </>
     );
-  if (screen === 'push') return <PushComposer org={ministry.organization_id} unit={unit} units={ministry.units} back={() => setScreen('home')} />;
-  if (screen === 'visitor') return <VisitorForm org={ministry.organization_id} unit={unit} back={() => setScreen('home')} />;
-  if (screen === 'kids')
-    return <KidsHub org={ministry.organization_id} unit={unit} canOperate={!!here?.kids} canConfigure={!!here?.kidsConfigure} back={() => setScreen('home')} />;
-  if (screen === 'tickets') return <TicketScanner org={ministry.organization_id} unit={unit} back={() => setScreen('home')} />;
+  const name = String(user.user_metadata?.full_name || '')
+    .trim()
+    .split(/\s+/)[0];
+  const canSwitch = list.length > 1 || (access?.length || 0) > 1;
   return (
-    <ScrollView contentContainerStyle={[ui.pad, {paddingTop: 30}]}>
-      <Text style={ui.over}>{ministry.organization_name.toUpperCase()}</Text>
-      <Text style={ui.h1}>{unit.name}</Text>
-      <Text style={ui.copy}>
-        {roleLabel[ministry.role] || ministry.role} · {email}
-      </Text>
-      {here?.checkin && (
-        <Action title="Validar entrada" text="Leia o QR Code de ingressos, inscrições e retiradas de vendas." onPress={() => setScreen('tickets')} />
-      )}
-      {here?.visitors && (
-        <Action
-          title="Cadastrar visitante"
-          text="Recepção: nome, WhatsApp e algumas perguntas. Vai para Pessoas como Visitante."
-          onPress={() => setScreen('visitor')}
-        />
-      )}
-      {(here?.kids || here?.kidsConfigure) && (
-        <Action title="Kids" text="Recepção com QR Code, salas com as crianças e configuração (salas, equipe e sessões)." onPress={() => setScreen('kids')} />
-      )}
-      {here?.push && <Action title="Enviar push" text="Avise o ministério, a igreja local ou as igrejas que você atende." onPress={() => setScreen('push')} />}
-      <Ghost label="Trocar igreja ou ministério" onPress={() => (list.length > 1 ? chooseMinistry(null) : setUnit(null))} />
-      <Ghost label="Sair" onPress={signOut} />
-    </ScrollView>
+    <>
+      <Header over={ministry.organization_name} title={unit.name} />
+      <ScrollView contentContainerStyle={pad}>
+        <View style={{gap: 2, marginBottom: 4}}>
+          <Text style={ui.h1}>{name ? 'Olá, ' + name : 'Olá'}</Text>
+          <Text style={ui.copy}>O que você vai fazer agora?</Text>
+        </View>
+        {!!update && <Notice tone="warn" text={update} />}
+        {here?.checkin && (
+          <Row
+            icon="qr-code-outline"
+            title="Validar entrada"
+            text="Leia o QR Code de ingressos, inscrições e retiradas de vendas."
+            onPress={() => setScreen('tickets')}
+          />
+        )}
+        {here?.visitors && (
+          <Row
+            icon="person-add-outline"
+            title="Cadastrar visitante"
+            text="Nome, WhatsApp e algumas perguntas. Vai para Pessoas como Visitante."
+            onPress={() => setScreen('visitor')}
+          />
+        )}
+        {(here?.kids || here?.kidsConfigure) && (
+          <Row title="Kids" icon="happy-outline" text={kidsText(!!here.kids, !!here.kidsConfigure)} onPress={() => setScreen('kids')} />
+        )}
+        {here?.push && (
+          <Row
+            icon="notifications-outline"
+            title="Enviar push"
+            text="Avise o ministério, a igreja local ou as igrejas que você atende."
+            onPress={() => setScreen('push')}
+          />
+        )}
+        <View style={[ui.card, {marginTop: 8, gap: 12}]}>
+          <View style={{gap: 2}}>
+            <Text style={{color: colors.text, fontSize: 15, fontWeight: '700'}}>{roleLabel[ministry.role] || ministry.role}</Text>
+            <Text style={ui.copy}>{email}</Text>
+          </View>
+          {canSwitch && (
+            <Ghost
+              label={list.length > 1 ? 'Trocar igreja ou ministério' : 'Trocar igreja'}
+              icon="swap-horizontal"
+              onPress={() => (list.length > 1 ? chooseMinistry(null) : setUnit(null))}
+            />
+          )}
+          <Ghost label="Sair da conta" icon="log-out-outline" onPress={signOut} />
+        </View>
+        <Text style={[ui.copy, {fontSize: 13, textAlign: 'center'}]}>Vinha Equipe · versão {appVersion}</Text>
+      </ScrollView>
+    </>
   );
 }
 
-function Action({title, text, onPress}: {title: string; text: string; onPress: () => void}) {
-  return (
-    <Pressable accessibilityRole="button" style={[ui.card, {borderLeftWidth: 5, borderLeftColor: colors.gold}]} onPress={onPress}>
-      <Text style={ui.h2}>{title} →</Text>
-      <Text style={ui.copy}>{text}</Text>
-    </Pressable>
-  );
+const kidsText = (operate: boolean, configure: boolean) =>
+  operate && configure
+    ? 'Recepção com QR Code, crianças nas salas e configuração.'
+    : operate
+      ? 'Recepção com QR Code e crianças nas salas.'
+      : 'Salas, turmas, equipe e sessões.';
+
+async function readLast(): Promise<string[]> {
+  try {
+    const v = JSON.parse((await SecureStore.getItemAsync(lastPlace)) || '[]') as unknown;
+    return Array.isArray(v) ? v.map(String) : [];
+  } catch {
+    return [];
+  }
 }
 
-export function Ghost({label, onPress}: {label: string; onPress: () => void}) {
+function Row({icon, title, text, onPress}: {icon: IconName; title: string; text?: string; onPress: () => void}) {
   return (
-    <Pressable accessibilityRole="button" style={ui.ghost} onPress={onPress}>
-      <Text style={ui.ghostText}>{label}</Text>
+    <Pressable
+      accessibilityRole="button"
+      style={({pressed}) => [ui.card, {flexDirection: 'row', alignItems: 'center', gap: 14}, pressed && {backgroundColor: colors.brandSoft}]}
+      onPress={onPress}
+    >
+      <View style={{width: 48, height: 48, borderRadius: 14, backgroundColor: colors.brandSoft, alignItems: 'center', justifyContent: 'center'}}>
+        <Icon name={icon} size={25} />
+      </View>
+      <View style={{flex: 1, gap: 2}}>
+        <Text style={ui.h2}>{title}</Text>
+        {!!text && <Text style={ui.copy}>{text}</Text>}
+      </View>
+      <Icon name="chevron-forward" size={20} color={colors.muted} />
     </Pressable>
   );
 }

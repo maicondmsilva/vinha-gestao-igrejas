@@ -1,8 +1,9 @@
-import { registerRootComponent } from 'expo';
+import {registerRootComponent} from 'expo';
+import * as SplashScreen from 'expo-splash-screen';
+
+// A tela verde do sistema fica até a abertura animada aparecer (ver src/Opening.tsx).
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 import App from './App';
 
-// registerRootComponent calls AppRegistry.registerComponent('main', () => App);
-// It also ensures that whether you load the app in Expo Go or in a native build,
-// the environment is set up appropriately
 registerRootComponent(App);

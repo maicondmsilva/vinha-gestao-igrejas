@@ -1,8 +1,9 @@
 import {useEffect, useState} from 'react';
-import {ActivityIndicator, Alert, Pressable, Switch, Text, TextInput, View} from 'react-native';
+import {Alert, Pressable, Switch, Text, TextInput, View} from 'react-native';
 import {randomUUID} from 'expo-crypto';
 import {supabase} from './supabase';
 import {colors, ui} from './theme';
+import {Chip, Empty, Ghost, Icon, Notice, Primary} from './parts';
 import {
   blankSessionForm,
   describeSession,
@@ -17,13 +18,6 @@ import {
 
 type Setup = (action: string, payload: object, done: string) => Promise<boolean>;
 
-function Chip({on, label, onPress}: {on: boolean; label: string; onPress: () => void}) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityState={{selected: on}} onPress={onPress} style={[ui.chip, on && ui.chipOn]}>
-      <Text style={{color: on ? '#fff' : colors.text, fontWeight: '700'}}>{label}</Text>
-    </Pressable>
-  );
-}
 const dateMask = (v: string) =>
   v
     .replace(/\D/g, '')
@@ -205,20 +199,7 @@ export default function KidsSessionEditor({data, busy, setup, org, unit}: {data:
                   }
                   style={{flexDirection: 'row', alignItems: 'center', gap: 10}}
                 >
-                  <View
-                    style={{
-                      width: 22,
-                      height: 22,
-                      borderRadius: 6,
-                      borderWidth: 2,
-                      borderColor: colors.brand,
-                      backgroundColor: sel ? colors.brand : 'transparent',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {sel && <Text style={{color: '#fff', fontWeight: '900', fontSize: 12}}>✓</Text>}
-                  </View>
+                  <Icon name={sel ? 'checkbox' : 'square-outline'} size={26} />
                   <Text style={[ui.h2, {flex: 1}]}>
                     {r.name} <Text style={ui.copy}>· {r.capacity} vagas</Text>
                   </Text>
@@ -250,13 +231,17 @@ export default function KidsSessionEditor({data, busy, setup, org, unit}: {data:
           })
         )}
         <View style={{flexDirection: 'row', alignItems: 'center', gap: 10}}>
-          <Switch accessibilityLabel="Sessão ativa" value={f.active} onValueChange={(v) => set({active: v})} />
+          <Switch
+            trackColor={{true: colors.brand, false: colors.line}}
+            thumbColor={colors.surface}
+            accessibilityLabel="Sessão ativa"
+            value={f.active}
+            onValueChange={(v) => set({active: v})}
+          />
           <Text style={[ui.copy, {flex: 1}]}>{f.active ? 'Ativa' : 'Pausada (não cria novas datas)'}</Text>
         </View>
-        {!!problem && <Text style={ui.error}>{problem}</Text>}
-        <Pressable accessibilityRole="button" disabled={busy} style={[ui.primary, busy && {opacity: 0.6}]} onPress={() => void save()}>
-          {busy ? <ActivityIndicator color="#fff" /> : <Text style={ui.primaryText}>Salvar sessão</Text>}
-        </Pressable>
+        {!!problem && <Notice tone="danger" text={problem} />}
+        <Primary label="Salvar sessão" busy={busy} onPress={() => void save()} />
         {!!f.version && (
           <Pressable
             accessibilityRole="button"
@@ -272,19 +257,17 @@ export default function KidsSessionEditor({data, busy, setup, org, unit}: {data:
               ])
             }
           >
-            <Text style={[ui.ghostText, {color: colors.warn}]}>Excluir sessão</Text>
+            <Text style={[ui.ghostText, {color: colors.danger}]}>Excluir sessão</Text>
           </Pressable>
         )}
-        <Pressable accessibilityRole="button" style={ui.ghost} onPress={() => setForm(null)}>
-          <Text style={ui.ghostText}>Cancelar</Text>
-        </Pressable>
+        <Ghost label="Cancelar" onPress={() => setForm(null)} />
       </View>
     );
   }
   return (
     <>
-      <Text style={ui.over}>SESSÕES</Text>
-      {!data.series.length && <Text style={ui.copy}>Nenhuma sessão ainda. Crie a primeira: nome, dia, horário, salas e responsáveis.</Text>}
+      <Text style={ui.h2}>Sessões</Text>
+      {!data.series.length && <Empty icon="calendar-outline" title="Nenhuma sessão ainda" text="Crie a primeira: nome, dia, horário, salas e responsáveis." />}
       {data.series.map((s) => {
         const f = sessionFormFrom(s);
         return (
@@ -306,9 +289,7 @@ export default function KidsSessionEditor({data, busy, setup, org, unit}: {data:
           </Pressable>
         );
       })}
-      <Pressable accessibilityRole="button" style={ui.primary} onPress={() => setForm(blankSessionForm(randomUUID()))}>
-        <Text style={ui.primaryText}>+ Nova sessão</Text>
-      </Pressable>
+      <Primary label="+ Nova sessão" onPress={() => setForm(blankSessionForm(randomUUID()))} />
     </>
   );
 }

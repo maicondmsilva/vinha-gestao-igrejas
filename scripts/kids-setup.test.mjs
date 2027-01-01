@@ -68,7 +68,7 @@ test('recepção Kids no Vinha Equipe: comprovante e conferência', async () => 
   for (const t of ['Registrar entrada', 'Registrar saída', 'Conferi a identidade', 'Ler QR Code do comprovante', 'Enviar comprovante'])
     assert.ok(ui.includes(t), t);
   assert.match(ui, /'kids_pickup_guardians'/);
-  assert.match(read('staff-app/App.tsx'), /<KidsHub /);
+  assert.match(read('staff-app/App.tsx'), /<KidsHub\s/);
   assert.match(read('staff-app/src/KidsHub.tsx'), /'Recepção'/);
 });
 
@@ -121,7 +121,7 @@ test('painel Kids em 4 seções e Vinha Equipe com uma entrada', async () => {
   assert.equal(kidsSectionOf('setup'), 'plan');
   assert.match(read('app/DashboardNavigation.tsx'), /kidsSections\.map/);
   const app = read('staff-app/App.tsx');
-  assert.equal((app.match(/<Action title="Kids"/g) || []).length, 1, 'uma entrada Kids');
+  assert.equal((app.match(/<Row title="Kids"/g) || []).length, 1, 'uma entrada Kids');
 });
 
 test('editar e excluir sem perder histórico', () => {
