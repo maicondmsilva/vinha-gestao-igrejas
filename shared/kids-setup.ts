@@ -120,7 +120,7 @@ export const kidsSetupError = (m: string) =>
           : /in_use|in_open_session|kids_session_open/.test(m)
             ? 'Está em uso numa sessão aberta. Encerre a sessão antes.'
             : /session_not_ready/.test(m)
-              ? 'A sessão abre a partir de 2 horas antes do início e precisa ter ao menos uma sala.'
+              ? 'A sessão pode abrir até 24 horas antes do início e precisa de ao menos uma sala ativa.'
               : /staff_insufficient/.test(m)
                 ? 'Falta a equipe mínima em uma das salas. Inclua os responsáveis e tente de novo.'
                 : /room_overlap/.test(m)

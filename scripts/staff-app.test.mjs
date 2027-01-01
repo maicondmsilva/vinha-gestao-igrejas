@@ -45,7 +45,7 @@ test('Kids: lista completa, abrir e encerrar sessão e desativar como no painel'
   for (const t of ['Abrir e receber crianças', 'Encerrar sessão']) assert.ok(reception.includes(t), t);
   for (const a of ['room_deactivate', 'class_deactivate', 'session_archive']) assert.ok(setup.includes(a), a);
   assert.match(kidsSetupError('kids_in_open_session'), /Encerre a sessão/);
-  assert.match(kidsSetupError('kids_session_not_ready'), /2 horas/);
+  assert.match(kidsSetupError('kids_session_not_ready'), /24 horas/);
   assert.match(receptionError('kids_child_not_ready'), /secretaria/);
 });
 
