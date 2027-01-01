@@ -37,8 +37,8 @@ export default function KidsChildPhoto({org, unit, profile, name, size = 48}: {o
   return url ? (
     <Image accessibilityLabel={'Foto de ' + name} source={{uri: url}} style={{width: size, height: size, borderRadius: size / 2}} />
   ) : (
-    <View style={{width: size, height: size, borderRadius: size / 2, backgroundColor: '#e3efe6', alignItems: 'center', justifyContent: 'center'}}>
-      <Text style={{color: colors.brand, fontWeight: '900', fontSize: size * 0.36}}>{initials}</Text>
+    <View style={{width: size, height: size, borderRadius: size / 2, backgroundColor: colors.brandSoft, alignItems: 'center', justifyContent: 'center'}}>
+      <Text style={{color: colors.brand, fontWeight: '800', fontSize: size * 0.36}}>{initials}</Text>
     </View>
   );
 }

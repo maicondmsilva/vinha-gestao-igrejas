@@ -4,10 +4,16 @@ App único da Vinha para a equipe dos ministérios: secretaria, recepção, lide
 
 ## O que faz nesta versão
 
-- **Validar entrada:** lê o QR Code de ingressos pagos, inscrições gratuitas e retiradas de vendas. Mostra "liberada", "já registrada" ou "não liberar", com vibração e contador de entradas no aparelho.
-- **Enviar push:** título, mensagem, igrejas de destino (só as que o servidor libera para a pessoa) e, se quiser, células ou ministérios específicos. Mostra o alcance antes de enviar. Agendamento, repetição e filtros por idade ficam no painel.
+- **Validar entrada:** lê o QR Code de ingressos pagos, inscrições gratuitas e retiradas de vendas. Mostra "liberada", "já registrada" ou "não liberar", com vibração e contador. Falha de internet aparece como "não foi possível conferir", nunca como ingresso inválido.
+- **Cadastrar visitante:** vai para Pessoas como Visitante e mostra quem chegou nos últimos 7 dias.
+- **Kids:** recepção com QR Code, abrir e encerrar a sessão, crianças por sala, chamar o responsável, totem de entrada (registrado em Kids › Estações no painel) e configuração de salas, turmas, equipe e sessões.
+- **Enviar push:** título, mensagem, imagem, igrejas e públicos, agora ou agendado. O envio imediato pede confirmação com o alcance. Repetição e filtros por idade ficam no painel.
 
-Próximas versões: Kids (modo estação, impressão de etiquetas por Bluetooth) e validação sem internet.
+Próximas versões: impressão de etiquetas por Bluetooth e validação sem internet.
+
+## Publicação
+
+No GitHub, em Actions › **Vinha Equipe**: `gerar-teste` gera o APK e mostra o link; `atualizar` envia telas e textos para quem já instalou. Ícone, tela de abertura do sistema e permissões exigem um APK novo.
 
 ## Configuração
 

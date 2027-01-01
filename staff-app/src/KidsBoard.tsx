@@ -1,25 +1,21 @@
 import {useCallback, useEffect, useState} from 'react';
-import {ActivityIndicator, AppState, Pressable, RefreshControl, ScrollView, Text, TextInput, View} from 'react-native';
+import {AppState, Pressable, RefreshControl, ScrollView, Text, TextInput, View} from 'react-native';
 import {randomUUID} from 'expo-crypto';
 import {supabase} from './supabase';
 import {kidsPage} from './kids';
 import KidsChildPhoto from './KidsChildPhoto';
 import {colors, ui} from './theme';
+import {Check, Chip, Empty, Ghost, Icon, Loading, Notice, Primary, usePad} from './parts';
+import {SessionPicker} from './KidsReception';
 import type {Unit} from './api';
 import type {KidsOperationsPage} from '../../shared/contract/kids.ts';
 import {kidsCallAnswer, kidsCallReasons, type KidsCall, type KidsCallReason} from '../../shared/kids-calls.ts';
 
 /** Sala Kids no Vinha Equipe: crianças presentes por sala e "Chamar responsável" (aviso no app da família). */
-function Ghost({label, onPress}: {label: string; onPress: () => void}) {
-  return (
-    <Pressable accessibilityRole="button" style={ui.ghost} onPress={onPress}>
-      <Text style={ui.ghostText}>{label}</Text>
-    </Pressable>
-  );
-}
-
-export default function KidsBoard({org, unit, back, embedded = false}: {org: string; unit: Unit; back: () => void; embedded?: boolean}) {
+export default function KidsBoard({org, unit}: {org: string; unit: Unit}) {
+  const pad = usePad();
   const [page, setPage] = useState<KidsOperationsPage | null>(null),
+    [picked, setPicked] = useState(''),
     [calls, setCalls] = useState<KidsCall[]>([]),
     [tags, setTags] = useState<Record<string, number>>({}),
     [hasProjector, setHasProjector] = useState(false),
@@ -30,7 +26,7 @@ export default function KidsBoard({org, unit, back, embedded = false}: {org: str
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true),
-    [notice, setNotice] = useState(''),
+    [notice, setNotice] = useState<{tone: 'ok' | 'warn'; text: string} | null>(null),
     [error, setError] = useState(''),
     [birthdays, setBirthdays] = useState<Record<string, number>>({});
   // Aniversariantes da semana: a equipe vê o selo no cartão da criança (consulta leve, uma vez por sala aberta).
@@ -43,7 +39,9 @@ export default function KidsBoard({org, unit, back, embedded = false}: {org: str
   }, [org, unit.id]);
   const load = useCallback(async () => {
     try {
-      const p = await kidsPage(org, unit.id);
+      const p = await kidsPage(org, unit.id, picked || undefined);
+      // A sessão escolhida foi encerrada em outro aparelho: volta para a que estiver aberta.
+      if (picked && !p.sessions.some((s) => s.id === picked && s.status === 'open')) return setPicked('');
       setPage(p);
       setError('');
       if (p.sessionId && supabase) {
@@ -60,7 +58,7 @@ export default function KidsBoard({org, unit, back, embedded = false}: {org: str
     } finally {
       setLoading(false);
     }
-  }, [org, unit.id]);
+  }, [org, unit.id, picked]);
   useEffect(() => {
     // Atualiza a cada 15 s só com o app na frente; ao voltar, atualiza na hora.
     void load();
@@ -80,7 +78,7 @@ export default function KidsBoard({org, unit, back, embedded = false}: {org: str
   async function send() {
     if (!child || !supabase || busy) return;
     setBusy(true);
-    setNotice('');
+    setNotice(null);
     const r = await supabase.rpc('kids_call', {
       p_org: org,
       p_unit: unit.id,
@@ -89,76 +87,55 @@ export default function KidsBoard({org, unit, back, embedded = false}: {org: str
     });
     setBusy(false);
     if (r.error) {
-      setNotice(
-        /recent/.test(r.error.message)
+      setNotice({
+        tone: 'warn',
+        text: /recent/.test(r.error.message)
           ? 'Esta família já foi chamada há pouco. Aguarde a resposta.'
           : /denied/.test(r.error.message)
             ? 'Você não está na equipe desta sala.'
             : 'Não foi possível chamar agora. Tente de novo.',
-      );
+      });
       return;
     }
-    setNotice('Responsável avisado no aplicativo: ' + child.name.split(' ')[0] + '.');
+    setNotice({tone: 'ok', text: 'Responsável avisado no aplicativo: ' + child.name.split(' ')[0] + '.'});
     setChild(null);
     setMessage('');
     void load();
   }
   const groups = page?.groups || [],
     kids = (page?.items || []).filter((k) => k.status === 'present' && (!room || k.groupId === room)),
-    session = page?.sessions.find((s) => s.id === page.sessionId);
+    session = page?.sessions.find((s) => s.id === page.sessionId && s.status === 'open');
   return (
     <ScrollView
-      contentContainerStyle={[ui.pad, {paddingTop: embedded ? 12 : 24}]}
-      refreshControl={<RefreshControl refreshing={false} onRefresh={() => void load()} />}
+      contentContainerStyle={pad}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={<RefreshControl refreshing={false} onRefresh={() => void load()} colors={[colors.brand]} />}
     >
-      {!embedded && <Text style={ui.over}>KIDS · {unit.name.toUpperCase()}</Text>}
-      {!embedded && <Text style={ui.h1}>Sala das crianças</Text>}
+      {/* Falha de uma atualização automática avisa, mas não some com as crianças já carregadas. */}
+      {!!error && <Notice tone="danger" text={error} retry={() => void load()} />}
       {loading ? (
-        <ActivityIndicator color={colors.brand} />
-      ) : error ? (
-        <Text style={ui.error}>{error}</Text>
-      ) : !page?.sessionId ? (
-        <Text style={ui.copy}>Nenhum encontro Kids aberto agora nesta igreja.</Text>
+        <Loading label="Buscando as salas…" />
+      ) : !page ? null : !session ? (
+        <Empty icon="happy-outline" title="Nenhuma sessão aberta agora" text="Quando a sessão abrir, as crianças de cada sala aparecem aqui." />
       ) : (
         <>
-          <Text style={ui.copy}>
-            {session?.name || 'Encontro aberto'} · {page.items.filter((k) => k.status === 'present').length} criança(s) presente(s)
-          </Text>
+          <SessionPicker page={page} onPick={setPicked} />
+          <View style={{gap: 2}}>
+            <Text style={ui.h2}>{session.name}</Text>
+            <Text style={ui.copy}>{page.items.length === 1 ? '1 criança presente' : page.items.length + ' crianças presentes'}</Text>
+          </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap: 8}}>
             {[{id: '', room: 'Todas as salas', occupied: page.items.length}, ...groups].map((g) => (
-              <Pressable
-                key={g.id || 'all'}
-                accessibilityRole="button"
-                accessibilityState={{selected: room === g.id}}
-                onPress={() => setRoom(g.id)}
-                style={[ui.chip, room === g.id && {backgroundColor: colors.brand, borderColor: colors.brand}]}
-              >
-                <Text style={{color: room === g.id ? '#fff' : colors.text, fontWeight: '700'}}>
-                  {g.room}
-                  {g.id ? ' · ' + g.occupied : ''}
-                </Text>
-              </Pressable>
+              <Chip key={g.id || 'all'} on={room === g.id} label={g.room + ' · ' + g.occupied} onPress={() => setRoom(g.id)} />
             ))}
           </ScrollView>
-          {!!notice && (
-            <Text accessibilityRole="alert" style={[ui.copy, {color: colors.text, fontWeight: '700'}]}>
-              {notice}
-            </Text>
-          )}
+          {!!notice && <Notice tone={notice.tone} text={notice.text} />}
           {child && (
             <View style={[ui.card, {borderColor: colors.gold, borderWidth: 2}]}>
               <Text style={ui.h2}>Chamar o responsável de {child.name.split(' ')[0]}</Text>
               <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8}}>
                 {kidsCallReasons.map(([k, label]) => (
-                  <Pressable
-                    key={k}
-                    accessibilityRole="radio"
-                    accessibilityState={{checked: reason === k}}
-                    onPress={() => setReason(k)}
-                    style={[ui.chip, reason === k && {backgroundColor: colors.gold, borderColor: colors.gold}]}
-                  >
-                    <Text style={{color: colors.text, fontWeight: '700'}}>{label}</Text>
-                  </Pressable>
+                  <Chip key={k} role="radio" on={reason === k} label={label} onPress={() => setReason(k)} />
                 ))}
               </View>
               <TextInput
@@ -171,40 +148,22 @@ export default function KidsBoard({org, unit, back, embedded = false}: {org: str
                 style={ui.input}
               />
               {hasProjector && (
-                <Pressable
-                  accessibilityRole="checkbox"
-                  accessibilityState={{checked: projector}}
+                <Check
+                  on={projector}
+                  label={`Mostrar no telão: “responsável pela criança nº ${tags[child.id] || '?'}”`}
                   onPress={() => setProjector(!projector)}
-                  style={{flexDirection: 'row', alignItems: 'center', gap: 10}}
-                >
-                  <View
-                    style={{
-                      width: 22,
-                      height: 22,
-                      borderRadius: 6,
-                      borderWidth: 2,
-                      borderColor: colors.brand,
-                      backgroundColor: projector ? colors.brand : 'transparent',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {projector && <Text style={{color: '#fff', fontWeight: '900', fontSize: 12}}>✓</Text>}
-                  </View>
-                  <Text style={[ui.copy, {color: colors.text, flex: 1}]}>Mostrar no telão: “responsável pela criança nº {tags[child.id] || '?'}”</Text>
-                </Pressable>
+                />
               )}
-              <Pressable accessibilityRole="button" disabled={busy} style={[ui.primary, busy && {opacity: 0.6}]} onPress={() => void send()}>
-                {busy ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text style={ui.primaryText}>{hasProjector && projector ? 'Avisar no app e no telão' : 'Avisar no aplicativo'}</Text>
-                )}
-              </Pressable>
+              <Primary
+                label={hasProjector && projector ? 'Avisar no app e no telão' : 'Avisar no aplicativo'}
+                icon="notifications-outline"
+                busy={busy}
+                onPress={() => void send()}
+              />
               <Ghost label="Cancelar" onPress={() => setChild(null)} />
             </View>
           )}
-          {!kids.length && <Text style={ui.copy}>Nenhuma criança presente {room ? 'nesta sala' : 'agora'}.</Text>}
+          {!kids.length && <Empty icon="happy-outline" title={room ? 'Nenhuma criança nesta sala' : 'Nenhuma criança presente agora'} />}
           {kids.map((k) => {
             const last = calls.find((c) => c.attendance === k.id),
               g = groups.find((x) => x.id === k.groupId);
@@ -216,10 +175,10 @@ export default function KidsBoard({org, unit, back, embedded = false}: {org: str
                     {tags[k.id] || k.tag ? 'nº ' + (tags[k.id] || k.tag) + ' · ' : ''}
                     {k.name}
                   </Text>
-                  {k.review && <Text style={{color: colors.warn, fontWeight: '800', fontSize: 12}}>Cadastro a conferir pela secretaria</Text>}
+                  {k.review && <Text style={{color: colors.warn, fontWeight: '800', fontSize: 13}}>Cadastro a conferir pela secretaria</Text>}
                   {birthdays[k.profileId] !== undefined && (
-                    <Text style={{color: colors.brand, fontWeight: '800', fontSize: 12}}>
-                      🎂{' '}
+                    <Text style={{color: colors.goldDeep, fontWeight: '800', fontSize: 13}}>
+                      <Icon name="gift-outline" size={14} color={colors.goldDeep} />{' '}
                       {birthdays[k.profileId] === 0
                         ? 'Aniversário hoje'
                         : 'Aniversário em ' + birthdays[k.profileId] + (birthdays[k.profileId] === 1 ? ' dia' : ' dias')}
@@ -234,7 +193,7 @@ export default function KidsBoard({org, unit, back, embedded = false}: {org: str
                   accessibilityRole="button"
                   accessibilityLabel={'Chamar responsável de ' + k.name}
                   onPress={() => {
-                    setNotice('');
+                    setNotice(null);
                     setChild({id: k.id, name: k.name});
                   }}
                   style={[ui.chip, {borderColor: colors.brand}]}
@@ -246,7 +205,6 @@ export default function KidsBoard({org, unit, back, embedded = false}: {org: str
           })}
         </>
       )}
-      {!embedded && <Ghost label="Voltar" onPress={back} />}
     </ScrollView>
   );
 }
