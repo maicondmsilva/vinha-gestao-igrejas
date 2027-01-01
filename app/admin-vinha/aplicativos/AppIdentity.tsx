@@ -86,11 +86,14 @@ export default function AppIdentity({organizationId, onChanged}: {organizationId
     await run(
       'logo',
       async () => {
-        if (file.type !== 'image/png' || file.size > 512000) throw new Error('A logo deve ser PNG de até 500 KB.');
+        if (file.type !== 'image/png' || file.size > 512000)
+          throw new Error(file.type !== 'image/png' ? 'A logo deve ser um arquivo PNG.' : `A logo tem ${Math.ceil(file.size / 1024)} KB. O máximo é 500 KB.`);
         const bmp = await createImageBitmap(file);
-        const okSize = bmp.width <= 2000 && bmp.height <= 2000 && bmp.width * bmp.height <= 2000000;
+        const w = bmp.width,
+          h = bmp.height,
+          okSize = w <= 2000 && h <= 2000 && w * h <= 2000000;
         bmp.close();
-        if (!okSize) throw new Error('Use até 2.000 pixels por lado.');
+        if (!okSize) throw new Error(`A logo tem ${w} × ${h} pixels. O máximo é 2.000 pixels por lado (até 2 milhões de pixels no total).`);
         return save('logo', {logo: await readDataUrl(file)});
       },
       'Logo atualizada. O app mostra a nova logo na próxima abertura.',
@@ -198,7 +201,20 @@ export default function AppIdentity({organizationId, onChanged}: {organizationId
               )}
             </div>
           )}
-          <small>PNG com fundo transparente, até 500 KB. Prefira a logo horizontal: ela ocupa melhor o espaço ao lado do nome.</small>
+          <ul className="apps-limits">
+            <li>
+              <b>Formato:</b> PNG, de preferência com fundo transparente
+            </li>
+            <li>
+              <b>Tamanho máximo do arquivo:</b> 500 KB
+            </li>
+            <li>
+              <b>Medida máxima:</b> 2.000 pixels por lado (até 2 milhões de pixels no total)
+            </li>
+            <li>
+              <b>Recomendado:</b> logo horizontal, por exemplo 800 × 250 pixels. No app ela aparece em até 96 × 60 pontos.
+            </li>
+          </ul>
         </div>
 
         <form
