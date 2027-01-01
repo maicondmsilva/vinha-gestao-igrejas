@@ -177,5 +177,7 @@ test('Central: logo da igreja no topo do app, maior ao lado do nome', () => {
   const central = read('app/admin-vinha/aplicativos/AppIdentity.tsx');
   assert.match(central, /<h4>Logo da igreja no app<\/h4>/);
   assert.match(central, /ao lado do nome da igreja/);
+  assert.match(central, /Tamanho máximo do arquivo:<\/b> 500 KB/);
+  assert.match(central, /Medida máxima:<\/b> 2\.000 pixels por lado/);
   assert.match(read('android-app/src/MemberExperience.tsx'), /logo:\{width:96,height:60,resizeMode:'contain'\}/);
 });
