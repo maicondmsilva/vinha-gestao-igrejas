@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {kidsCallAnswer, kidsCallReasons, openKidsCalls} from '../shared/kids-calls.ts';
+import {kidsCallAnswer, kidsCallReasons, openKidsCalls, callMessage, projectorMessage, screenFailed, screenText} from '../shared/kids-calls.ts';
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
 test('motivos do chamado batem com o banco', () => {
@@ -65,5 +65,20 @@ test('telão: aguarda a resposta do Holyrics e explica o resultado', () => {
   assert.match(sql, /display_ahead/);
   const ui = read('app/KidsProjector.tsx');
   assert.match(ui, /action: 'last'/);
-  for (const t of ['Chegou ao Holyrics', 'SetAlert', 'acesso pela internet']) assert.ok(ui.includes(t), t);
+  const shared = read('shared/kids-calls.ts');
+  for (const t of ['Chegou ao Holyrics', 'SetAlert', 'acesso pela internet']) assert.ok(shared.includes(t), t);
+});
+
+test('chamado: resultado por canal e mensagem do WhatsApp sem motivo nem dado de saúde', () => {
+  assert.equal(screenFailed('key'), true);
+  assert.equal(screenFailed('ok'), false);
+  assert.match(screenText('offline'), /computador desligado/);
+  assert.match(projectorMessage('key'), /API_KEY/);
+  assert.equal(
+    callMessage('Maria Souza', 'Ana Lima', 'Sala Azul', 'Sede'),
+    'Olá, Maria! Aqui é a equipe do Kids (Sede). Precisamos de você na Sala Azul para atender Ana. Pode vir agora?',
+  );
+  const sql = read('supabase/migrations/20270101200000_kids_chamado_canais.sql');
+  assert.match(sql, /kids\.guardian_contacts_viewed/, 'ver telefone fica registrado');
+  assert.match(read('staff-app/src/KidsBoard.tsx'), /p_action: 'contacts'/);
 });

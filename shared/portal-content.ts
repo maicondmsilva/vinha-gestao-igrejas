@@ -222,11 +222,12 @@ export const portalModules: PortalModule[] = [
         title: 'Telão (Holyrics) e estações',
         text: [
           'Quando a sala chama um responsável, o telão mostra só o número da etiqueta e a sala, nunca o nome da criança.',
+          'No Vinha Equipe, em Kids › Salas › Chamar, a equipe avisa pelo aplicativo e pelo telão, e pode abrir o WhatsApp ou ligar para os responsáveis autorizados. O cartão da criança mostra se o aviso apareceu no telão e se a família respondeu.',
           'A chave e o token do Holyrics ficam guardados em cofre e não voltam para a tela; depois de salvos, preencha só para trocar.',
           'Estações são os tablets e celulares da recepção. Se um aparelho for perdido, desative a estação: o login dele é encerrado na hora.',
         ],
         steps: [
-          'Em Área Kids › Configurar › Telão e estações, cole a chave da API e o token do Holyrics, marque “Mostrar os chamados” e toque em “Testar telão”.',
+          'Em Área Kids › Configurar › Telão e estações, cole a chave da API e o token do Holyrics, marque “Mostrar os chamados” e toque em “Testar telão”. Também dá para fazer isso no Vinha Equipe, em Kids › Configurar › Telão.',
           'Na Visão geral, a linha do telão mostra se ele está ligado, desligado ou sem configuração.',
         ],
         tip: 'No Holyrics, crie um token só para a Vinha e libere apenas a ação SetAlert.',

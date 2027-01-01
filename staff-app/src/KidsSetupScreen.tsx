@@ -3,16 +3,18 @@ import {Alert, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, V
 import {randomUUID} from 'expo-crypto';
 import {supabase} from './supabase';
 import KidsSessionEditor from './KidsSessionEditor';
+import KidsProjector from './KidsProjector';
 import {colors, ui} from './theme';
 import {Chip, Empty, Ghost, Loading, Notice, Primary, usePad} from './parts';
 import type {Unit} from './api';
 import {isKidsSetup, kidsSetupError, occupancy, sessionTimes, type KidsReportRow, type KidsSetup} from '../../shared/kids-setup.ts';
 
-type Tab = 'sessions' | 'rooms' | 'classes';
+type Tab = 'sessions' | 'rooms' | 'classes' | 'screen';
 const tabs: [Tab, string][] = [
   ['sessions', 'Sessões'],
   ['rooms', 'Salas'],
   ['classes', 'Turmas'],
+  ['screen', 'Telão'],
 ];
 const fmt = (iso: string) => new Date(iso).toLocaleString('pt-BR', {weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
 const timeMask = (v: string) => {
@@ -99,7 +101,9 @@ export default function KidsSetupScreen({org, unit}: {org: string; unit: Unit}) 
       </View>
       {!!error && <Notice tone="danger" text={error} retry={data ? undefined : () => void load()} />}
       {!!notice && <Notice tone="ok" text={notice} />}
-      {!data ? (
+      {tab === 'screen' ? (
+        <KidsProjector org={org} unit={unit.id} />
+      ) : !data ? (
         !error && <Loading label="Buscando a configuração…" />
       ) : tab === 'rooms' ? (
         <Rooms data={data} busy={busy} op={op} setup={setup} />
