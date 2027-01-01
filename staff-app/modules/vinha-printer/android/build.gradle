@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.vinha.printer'
+version = '1.0.0'
+
+android {
+  namespace "com.vinha.printer"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}

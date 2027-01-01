@@ -7,6 +7,7 @@ import KidsReception from './KidsReception';
 import KidsBoard from './KidsBoard';
 import KidsSetupScreen from './KidsSetupScreen';
 import KidsKiosk from './KidsKiosk';
+import KidsPrinter from './KidsPrinter';
 
 type Tab = 'reception' | 'rooms' | 'setup';
 
@@ -36,11 +37,13 @@ export default function KidsHub({
     ...(canConfigure ? ([['setup', 'Configurar']] as [Tab, string][]) : []),
   ];
   const [tab, setTab] = useState<Tab>(tabs[0]?.[0] || 'setup'),
-    [kiosk, setKiosk] = useState(false);
+    [kiosk, setKiosk] = useState(false),
+    [printer, setPrinter] = useState(false);
   // No totem o aparelho está com as famílias: o botão voltar do Android não sai da tela.
-  useBack(() => !kiosk && back());
+  useBack(() => (printer ? setPrinter(false) : !kiosk && back()));
   // O totem ocupa a tela toda, sem as abas: Configurar e Início ficam fora do alcance das famílias.
   if (kiosk) return <KidsKiosk org={org} unit={unit.id} unitName={unit.name} canStation={canStation} exit={() => setKiosk(false)} />;
+  if (printer) return <KidsPrinter unitName={unit.name} back={() => setPrinter(false)} />;
   return (
     <View style={{flex: 1}}>
       <Header over={unit.name} title="Kids" back={back}>
@@ -68,7 +71,7 @@ export default function KidsHub({
         )}
       </Header>
       {tab === 'reception' ? (
-        <KidsReception org={org} unit={unit} openKiosk={() => setKiosk(true)} />
+        <KidsReception org={org} unit={unit} openKiosk={() => setKiosk(true)} openPrinter={() => setPrinter(true)} />
       ) : tab === 'rooms' ? (
         <KidsBoard org={org} unit={unit} />
       ) : (

@@ -205,6 +205,19 @@ export const portalModules: PortalModule[] = [
         ],
       },
       {
+        id: 'etiquetas',
+        title: 'Etiquetas por Bluetooth (Android)',
+        text: [
+          'O Vinha Equipe imprime a etiqueta da criança ao registrar a entrada e, na entrada sem reserva, o comprovante do responsável para a retirada.',
+          'Serve para impressoras térmicas Bluetooth de bobina (58 ou 80 mm) ou de etiquetas. Por padrão, a etiqueta avisa que há cuidados sem dizer quais.',
+        ],
+        steps: [
+          'Ligue a impressora e pareie nas configurações de Bluetooth do celular.',
+          'No Vinha Equipe, abra Kids › Recepção › “Impressora de etiquetas”, escolha a impressora e o papel.',
+          'Toque em “Imprimir teste”. Para repetir a etiqueta de uma criança, use o ícone da impressora em Kids › Salas.',
+        ],
+      },
+      {
         id: 'telao',
         title: 'Telão (Holyrics) e estações',
         text: [

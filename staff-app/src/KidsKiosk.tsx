@@ -7,6 +7,7 @@ import {randomUUID} from 'expo-crypto';
 import {supabase} from './supabase';
 import {ApiError} from './api';
 import {registerStation, stationHeartbeat} from './kids';
+import {canPrint, printKids, usePrinter} from './printer';
 import {colors, ui} from './theme';
 import {Icon, Primary, VinhaMark} from './parts';
 import KidsChildPhoto from './KidsChildPhoto';
@@ -41,7 +42,9 @@ export default function KidsKiosk({
     [permission, requestPermission] = useCameraPermissions(),
     lock = useRef(false),
     timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const inset = useSafeAreaInsets();
+  const inset = useSafeAreaInsets(),
+    printer = usePrinter(),
+    [label, setLabel] = useState(false);
   // O tablet do totem não apaga a tela durante a chegada das famílias.
   useKeepAwake();
   // Totem aberto aparece em Kids › Estações no painel. Desativado por lá, este aparelho sai da conta.
@@ -92,16 +95,21 @@ export default function KidsKiosk({
     if (pass.sessionStatus !== 'open') return stop('Sessão ainda não aberta', 'Aguarde a equipe abrir a sessão ou procure a recepção.');
     const guardian = pass.reservedBy && pass.guardians.some((g) => g.id === pass.reservedBy) ? pass.reservedBy : '';
     if (!guardian) return stop('Procure a recepção', 'A pessoa que fez a reserva não está autorizada para esta criança.');
+    const attendance = randomUUID();
     const save = await supabase.rpc('kids_operations_save', {
       p_organization: org,
       p_unit: unit,
       p_request: randomUUID(),
       p_action: 'checkin',
-      p_id: randomUUID(),
+      p_id: attendance,
       p_version: 0,
       p_data: {sessionId: pass.sessionId, groupId: pass.groupId, profileId: pass.profileId, guardianId: guardian, identityConfirmed: true, receiptSecret: code},
     });
     if (save.error) return stop('Entrada não confirmada', receptionError(save.error.message));
+    // A entrada já vale: se a impressora falhar, a tela volta a pedir a etiqueta à equipe.
+    const printing = canPrint && !!printer;
+    setLabel(printing);
+    if (printing) void printKids(org, unit, attendance).catch(() => setLabel(false));
     const after = await supabase.rpc('kids_pass', {p_org: org, p_unit: unit, p_code: code});
     const tag = (after.data as KidsPass | null)?.attendance?.tag ?? null;
     setScreen({kind: 'ok', child: pass.child.split(' ')[0] || pass.child, room: pass.room || 'sala', tag, profile: pass.profileId});
@@ -136,7 +144,9 @@ export default function KidsKiosk({
             <Text style={[ui.h1, {fontSize: 34, textAlign: 'center'}]}>Oi, {screen.child}!</Text>
             <Text style={[ui.copy, {fontSize: 20, textAlign: 'center'}]}>Entrada confirmada na {screen.room}.</Text>
             {screen.tag !== null && <Text style={{fontSize: 56, fontWeight: '900', color: colors.brand}}>nº {screen.tag}</Text>}
-            <Text style={[ui.copy, {textAlign: 'center'}]}>Peça a etiqueta à equipe. O aviso de entrada chega no seu app.</Text>
+            <Text style={[ui.copy, {textAlign: 'center'}]}>
+              {label ? 'Retire a etiqueta na impressora.' : 'Peça a etiqueta à equipe.'} O aviso de entrada chega no seu app.
+            </Text>
           </View>
         )}
         {screen.kind === 'stop' && (
