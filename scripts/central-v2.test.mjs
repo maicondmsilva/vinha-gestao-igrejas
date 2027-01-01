@@ -185,3 +185,10 @@ test('Central: logo da igreja no topo do app, maior ao lado do nome', () => {
   assert.match(central, /o app ajusta o espaço ao formato\s+da logo/);
   assert.match(read('android-app/src/LoginScreen.tsx'), /Image\.getSize\(p\.logo/, 'login: logo na proporção, sem caixa');
 });
+
+test('app: tocar na foto abre o perfil junto com as solicitações', () => {
+  const me = read('android-app/src/MemberExperience.tsx');
+  assert.match(me, /detail==='requests'\?<View>\{title\('Meu perfil'\)\}<ProfileSummary /);
+  assert.match(me, /onEdit=\{\(\)=>\{setEditProfile\(true\);openDetail\('profile'\)\}\}/);
+  assert.match(me, /onPress=\{\(\)=>openDetail\(authenticated\?'requests':'profile'\)\}/);
+});
