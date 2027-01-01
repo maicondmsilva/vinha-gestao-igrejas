@@ -4,12 +4,13 @@ App único da Vinha para a equipe dos ministérios: secretaria, recepção, lide
 
 ## O que faz nesta versão
 
-- **Validar entrada:** lê o QR Code de ingressos pagos, inscrições gratuitas e retiradas de vendas. Mostra "liberada", "já registrada" ou "não liberar", com vibração e contador. Falha de internet aparece como "não foi possível conferir", nunca como ingresso inválido.
+- **Validar entrada:** lê o QR Code de ingressos pagos, inscrições gratuitas e retiradas de vendas. Mostra "liberada", "já registrada" ou "não liberar", com vibração e contador. Sem internet, usa a lista baixada do evento, guarda as entradas no aparelho e envia quando a conexão volta; o mesmo QR lido em dois aparelhos aparece em "Confira".
 - **Cadastrar visitante:** vai para Pessoas como Visitante e mostra quem chegou nos últimos 7 dias.
-- **Kids:** recepção com QR Code, abrir e encerrar a sessão, crianças por sala, chamar o responsável, totem de entrada (registrado em Kids › Estações no painel) e configuração de salas, turmas, equipe e sessões.
+- **Kids:** recepção com QR Code, abrir e encerrar a sessão, crianças por sala, chamar o responsável (aplicativo, telão Holyrics, WhatsApp ou ligação, com o resultado no cartão da criança), configuração do telão, totem de entrada (registrado em Kids › Estações no painel) e configuração de salas, turmas, equipe e sessões.
 - **Enviar push:** título, mensagem, imagem, igrejas e públicos, agora ou agendado. O envio imediato pede confirmação com o alcance. Repetição e filtros por idade ficam no painel.
+- **Etiquetas do Kids (Android):** em Kids › Recepção › Impressora de etiquetas. Imprime a etiqueta da criança e, na entrada sem reserva, o comprovante do responsável. Aceita impressoras térmicas Bluetooth pareadas: bobina de 58 ou 80 mm (ESC/POS) e etiquetas 50×30, 60×40 e 100×50 mm (TSPL, 203 dpi). Impressoras que só funcionam no aplicativo do fabricante não servem.
 
-Próximas versões: impressão de etiquetas por Bluetooth e validação sem internet.
+O código da impressora fica em `modules/vinha-printer`. Mudança nele exige nova versão em `package.json` e um APK novo.
 
 ## Publicação
 

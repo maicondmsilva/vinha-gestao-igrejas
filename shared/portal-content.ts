@@ -205,15 +205,29 @@ export const portalModules: PortalModule[] = [
         ],
       },
       {
+        id: 'etiquetas',
+        title: 'Etiquetas por Bluetooth (Android)',
+        text: [
+          'O Vinha Equipe imprime a etiqueta da criança ao registrar a entrada e, na entrada sem reserva, o comprovante do responsável para a retirada.',
+          'Serve para impressoras térmicas Bluetooth de bobina (58 ou 80 mm) ou de etiquetas. Por padrão, a etiqueta avisa que há cuidados sem dizer quais.',
+        ],
+        steps: [
+          'Ligue a impressora e pareie nas configurações de Bluetooth do celular.',
+          'No Vinha Equipe, abra Kids › Recepção › “Impressora de etiquetas”, escolha a impressora e o papel.',
+          'Toque em “Imprimir teste”. Para repetir a etiqueta de uma criança, use o ícone da impressora em Kids › Salas.',
+        ],
+      },
+      {
         id: 'telao',
         title: 'Telão (Holyrics) e estações',
         text: [
           'Quando a sala chama um responsável, o telão mostra só o número da etiqueta e a sala, nunca o nome da criança.',
+          'No Vinha Equipe, em Kids › Salas › Chamar, a equipe avisa pelo aplicativo e pelo telão, e pode abrir o WhatsApp ou ligar para os responsáveis autorizados. O cartão da criança mostra se o aviso apareceu no telão e se a família respondeu.',
           'A chave e o token do Holyrics ficam guardados em cofre e não voltam para a tela; depois de salvos, preencha só para trocar.',
           'Estações são os tablets e celulares da recepção. Se um aparelho for perdido, desative a estação: o login dele é encerrado na hora.',
         ],
         steps: [
-          'Em Área Kids › Configurar › Telão e estações, cole a chave da API e o token do Holyrics, marque “Mostrar os chamados” e toque em “Testar telão”.',
+          'Em Área Kids › Configurar › Telão e estações, cole a chave da API e o token do Holyrics, marque “Mostrar os chamados” e toque em “Testar telão”. Também dá para fazer isso no Vinha Equipe, em Kids › Configurar › Telão.',
           'Na Visão geral, a linha do telão mostra se ele está ligado, desligado ou sem configuração.',
         ],
         tip: 'No Holyrics, crie um token só para a Vinha e libere apenas a ação SetAlert.',

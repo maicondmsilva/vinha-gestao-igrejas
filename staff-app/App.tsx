@@ -1,9 +1,9 @@
-import {useCallback, useEffect, useState} from 'react';
-import {KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, View} from 'react-native';
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {Alert, AppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, View} from 'react-native';
 import {SafeAreaProvider, useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import {StatusBar} from 'expo-status-bar';
-import type {Session} from '@supabase/supabase-js';
+import {isAuthRetryableFetchError} from '@supabase/supabase-js';
 import {configured, supabase} from './src/supabase';
 import {apiBase, appVersion, compat, ministries, myAccess, type Ministry, type Unit} from './src/api';
 import type {StaffUnitAccess} from '../shared/contract/staff.ts';
@@ -16,14 +16,19 @@ import PushComposer from './src/PushComposer';
 import TicketScanner from './src/TicketScanner';
 import VisitorForm from './src/VisitorForm';
 import KidsHub from './src/KidsHub';
+import {isOnline, read, remove, setOnline, useOnline, withCache, write} from './src/store';
+import {forgetEntries, purgeEntries, syncEntries, useEntry} from './src/entry';
 
 type Screen = 'home' | 'push' | 'tickets' | 'kids' | 'visitor';
+/** Quem está na conta. Fica no aparelho para o app abrir sem internet, quando a sessão não pode ser renovada. */
+type Who = {id: string; email: string; name: string};
+const whoKey = 'account';
 /** Última igreja usada neste aparelho: quem serve sempre no mesmo lugar não escolhe de novo a cada culto. */
 const lastPlace = 'vinha.equipe.last';
 const hasTask = (u: StaffUnitAccess) => u.checkin || u.push || u.kids || u.visitors || u.kidsConfigure;
 
 export default function App() {
-  const [session, setSession] = useState<Session | null>(null),
+  const [who, setWho] = useState<Who | null>(null),
     [ready, setReady] = useState(!supabase),
     [waited, setWaited] = useState(false),
     [opening, setOpening] = useState(true),
@@ -35,17 +40,42 @@ export default function App() {
   }, []);
   useEffect(() => {
     if (!supabase) return;
-    // Sem internet a renovação da sessão pode demorar: a abertura não fica presa.
-    const limit = setTimeout(() => setWaited(true), 5000);
+    purgeEntries();
+    // Sem internet a renovação da sessão pode demorar: a abertura não fica presa e entra com a última conta.
+    const limit = setTimeout(() => {
+      const last = read<Who>(whoKey);
+      if (last) {
+        setOnline(false);
+        setWho((now) => now || last);
+        setReady(true);
+      }
+      setWaited(true);
+    }, 5000);
+    const enter = (u: {id: string; email?: string; user_metadata?: Record<string, unknown>}) => {
+      const w = {id: u.id, email: u.email || '', name: String(u.user_metadata?.full_name || '')};
+      write(whoKey, w);
+      setWho((now) => (now && JSON.stringify(now) === JSON.stringify(w) ? now : w));
+    };
     supabase.auth
       .getSession()
-      .then(({data}) => setSession(data.session))
+      .then(({data, error}) => {
+        if (data.session) return enter(data.session.user);
+        if (isAuthRetryableFetchError(error)) return setWho(read<Who>(whoKey));
+        remove(whoKey);
+        setWho(null);
+      })
       .catch(() => undefined)
       .finally(() => {
         clearTimeout(limit);
         setReady(true);
       });
-    const {data} = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    const {data} = supabase.auth.onAuthStateChange((event, s) => {
+      if (s) return enter(s.user);
+      if (event !== 'SIGNED_OUT') return;
+      remove(whoKey);
+      forgetEntries();
+      setWho(null);
+    });
     return () => {
       clearTimeout(limit);
       data.subscription.unsubscribe();
@@ -64,10 +94,10 @@ export default function App() {
             <Header title="Vinha Equipe" />
             <Loading label="Conferindo sua conta…" />
           </>
-        ) : !session ? (
+        ) : !who ? (
           <Login />
         ) : (
-          <Workspace key={session.user.id} user={session.user} update={version?.status === 'update_available' ? version.message : ''} />
+          <Workspace key={who.id} user={who} update={version?.status === 'update_available' ? version.message : ''} />
         )}
         {opening && <Opening ready={ready || waited} onDone={opened} />}
       </View>
@@ -170,8 +200,8 @@ function Login() {
   );
 }
 
-function Workspace({user, update}: {user: Session['user']; update: string}) {
-  const email = user.email || '',
+function Workspace({user, update}: {user: Who; update: string}) {
+  const email = user.email,
     pad = usePad();
   const [list, setList] = useState<Ministry[] | null>(null),
     [error, setError] = useState(''),
@@ -181,6 +211,28 @@ function Workspace({user, update}: {user: Session['user']; update: string}) {
     [access, setAccess] = useState<StaffUnitAccess[] | null>(null),
     [switching, setSwitching] = useState(false),
     [screen, setScreen] = useState<Screen>('home');
+  const online = useOnline(),
+    {queue, problem} = useEntry();
+  // Entradas guardadas sem internet: envia ao abrir, ao voltar para o app e a cada 20 segundos.
+  useEffect(() => {
+    void syncEntries();
+    const tick = () => {
+      void syncEntries();
+      // Sem internet: tenta de novo em segundo plano, e a própria resposta marca a volta da conexão.
+      if (!isOnline()) void withCache(user.id + '.ministries', ministries).catch(() => undefined);
+    };
+    const t = setInterval(tick, 20000);
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && tick());
+    return () => {
+      clearInterval(t);
+      sub.remove();
+    };
+  }, [user.id]);
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    if (online && !wasOnline.current) retry();
+    wasOnline.current = online;
+  }, [online]);
   // Quem tocou em "Trocar" escolhe a igreja na lista; a última usada só vale ao abrir o app.
   const chooseMinistry = (m: Ministry | null) => {
     setSwitching(true);
@@ -197,7 +249,7 @@ function Workspace({user, update}: {user: Session['user']; update: string}) {
   };
   useEffect(() => {
     let live = true;
-    Promise.all([ministries(), readLast()])
+    Promise.all([withCache(user.id + '.ministries', ministries), readLast()])
       .then(([m, last]) => {
         if (!live) return;
         setList(m);
@@ -208,12 +260,13 @@ function Workspace({user, update}: {user: Session['user']; update: string}) {
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
   // What this person may do in each church comes from the platform (Configurações → Usuários e permissões).
   useEffect(() => {
     if (!ministry) return;
     let live = true;
-    Promise.all([myAccess(ministry.organization_id), readLast()])
+    Promise.all([withCache(user.id + '.access.' + ministry.organization_id, () => myAccess(ministry.organization_id)), readLast()])
       .then(([all, last]) => {
         if (!live) return;
         const units = all.filter(hasTask);
@@ -229,7 +282,18 @@ function Workspace({user, update}: {user: Session['user']; update: string}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ministry, attempt]);
   const here = access?.find((u) => u.id === unit?.id);
-  const signOut = () => void supabase?.auth.signOut({scope: 'local'});
+  const leave = () => void supabase?.auth.signOut({scope: 'local'});
+  const signOut = () =>
+    queue.length
+      ? Alert.alert(
+          'Há entradas para enviar',
+          `${queue.length === 1 ? '1 entrada feita' : queue.length + ' entradas feitas'} sem internet ainda não ${queue.length === 1 ? 'foi enviada' : 'foram enviadas'}. Conecte à internet antes de sair.`,
+          [
+            {text: 'Continuar na conta', style: 'cancel'},
+            {text: 'Sair assim mesmo', style: 'destructive', onPress: leave},
+          ],
+        )
+      : leave();
   const home = () => setScreen('home');
   if (ministry && unit && screen !== 'home') {
     if (screen === 'push') return <PushComposer org={ministry.organization_id} unit={unit} back={home} />;
@@ -320,9 +384,7 @@ function Workspace({user, update}: {user: Session['user']; update: string}) {
         </ScrollView>
       </>
     );
-  const name = String(user.user_metadata?.full_name || '')
-    .trim()
-    .split(/\s+/)[0];
+  const name = user.name.trim().split(/\s+/)[0];
   const canSwitch = list.length > 1 || (access?.length || 0) > 1;
   return (
     <>
@@ -333,6 +395,17 @@ function Workspace({user, update}: {user: Session['user']; update: string}) {
           <Text style={ui.copy}>O que você vai fazer agora?</Text>
         </View>
         {!!update && <Notice tone="warn" text={update} />}
+        {!online && <Notice tone="warn" text="Sem internet. Validar entrada funciona com as listas já baixadas; o resto volta com a conexão." retry={retry} />}
+        {!!queue.length && (
+          <Notice
+            tone="warn"
+            text={
+              (queue.length === 1 ? '1 entrada guardada neste aparelho.' : queue.length + ' entradas guardadas neste aparelho.') +
+              ' ' +
+              (problem || 'O envio é automático quando houver internet.')
+            }
+          />
+        )}
         {here?.checkin && (
           <Row
             icon="qr-code-outline"

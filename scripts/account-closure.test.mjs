@@ -53,7 +53,8 @@ test('Vinha Equipe usa a sessão própria e o ministério escolhido, sem chave d
   assert.match(api, /Authorization: 'Bearer ' \+ token/);
   assert.match(api, /'x-vinha-tenant': org/);
   assert.doesNotMatch(api + scanner + push, /service_role|SUPABASE_SECRET/);
-  assert.match(scanner, /\/api\/event-tickets-admin/);
+  assert.match(scanner, /from '\.\/entry'/);
+  assert.match(read('staff-app/src/entry.ts'), /rpc\('event_entry'/);
   assert.match(push, /action: 'preview'/);
   assert.match(config, /STAFF_IOS_BUNDLE_IDENTIFIER/);
   assert.match(config, /cameraPermission/);

@@ -1,4 +1,5 @@
 import {Platform} from 'react-native';
+import {isAuthRetryableFetchError} from '@supabase/supabase-js';
 import {supabase} from './supabase';
 import pkg from '../package.json';
 import {ApiError, readApiError} from '../../shared/contract/errors.ts';
@@ -17,6 +18,8 @@ export async function api<T>(path: string, org: string, init: {method?: 'GET' | 
   if (!supabase) throw new ApiError({error: 'Aplicativo sem configuração do servidor.'}, 0);
   const s = await supabase.auth.getSession();
   const token = s.data.session?.access_token;
+  // Sem internet para renovar a sessão não é "entre novamente".
+  if (!token && isAuthRetryableFetchError(s.error)) throw new ApiError({error: 'Sem conexão. Confira a internet e tente de novo.'}, 0);
   if (!token) throw new ApiError({error: 'Entre novamente.'}, 401);
   let r: Response;
   try {
@@ -52,7 +55,7 @@ export async function compat(): Promise<CompatResponse | null> {
 export async function ministries(): Promise<Ministry[]> {
   if (!supabase) return [];
   const r = await supabase.rpc('access_context');
-  if (r.error) throw Error('Não foi possível carregar seus ministérios.');
+  if (r.error) throw new ApiError({error: 'Não foi possível carregar seus ministérios.'}, r.status);
   // Voluntários (membros) também entram: o que cada um pode fazer vem de staff_access('mine'), igreja por igreja.
   return ((r.data as {memberships?: Ministry[]} | null)?.memberships || []).filter((m) => isStaff(m) || (m.status === 'active' && m.role === 'member'));
 }

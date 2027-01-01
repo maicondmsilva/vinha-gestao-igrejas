@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useState} from 'react';
-import {AppState, Pressable, RefreshControl, ScrollView, Text, TextInput, View} from 'react-native';
+import {AppState, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, View} from 'react-native';
 import {randomUUID} from 'expo-crypto';
 import {supabase} from './supabase';
 import {kidsPage} from './kids';
@@ -7,21 +7,49 @@ import KidsChildPhoto from './KidsChildPhoto';
 import {colors, ui} from './theme';
 import {Check, Chip, Empty, Ghost, Icon, Loading, Notice, Primary, usePad} from './parts';
 import {SessionPicker} from './KidsReception';
+import {canPrint, printError, printKids, usePrinter} from './printer';
 import type {Unit} from './api';
 import type {KidsOperationsPage} from '../../shared/contract/kids.ts';
-import {kidsCallAnswer, kidsCallReasons, type KidsCall, type KidsCallReason} from '../../shared/kids-calls.ts';
+import {
+  callMessage,
+  kidsCallAnswer,
+  kidsCallReasons,
+  screenFailed,
+  screenText,
+  type KidsCall,
+  type KidsCallReason,
+  type KidsContact,
+  type ProjectorState,
+} from '../../shared/kids-calls.ts';
+import {whatsappLink} from '../../shared/cell-leader.ts';
 
 /** Sala Kids no Vinha Equipe: crianças presentes por sala e "Chamar responsável" (aviso no app da família). */
 export default function KidsBoard({org, unit}: {org: string; unit: Unit}) {
-  const pad = usePad();
+  const pad = usePad(),
+    printer = usePrinter(),
+    [printing, setPrinting] = useState('');
+  async function reprint(id: string, name: string) {
+    setPrinting(id);
+    setNotice(null);
+    try {
+      await printKids(org, unit.id, id);
+      setNotice({tone: 'ok', text: 'Etiqueta de ' + name.split(' ')[0] + ' enviada para a impressora.'});
+    } catch (e) {
+      setNotice({tone: 'warn', text: printError(e)});
+    } finally {
+      setPrinting('');
+    }
+  }
   const [page, setPage] = useState<KidsOperationsPage | null>(null),
     [picked, setPicked] = useState(''),
     [calls, setCalls] = useState<KidsCall[]>([]),
     [tags, setTags] = useState<Record<string, number>>({}),
     [hasProjector, setHasProjector] = useState(false),
     [projector, setProjector] = useState(true),
+    [screenState, setScreenState] = useState<ProjectorState | null>(null),
+    [contacts, setContacts] = useState<KidsContact[] | null>(null),
     [room, setRoom] = useState(''),
-    [child, setChild] = useState<{id: string; name: string} | null>(null),
+    [child, setChild] = useState<{id: string; name: string; room: string; tag?: number | null} | null>(null),
     [reason, setReason] = useState<KidsCallReason>('pickup'),
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false),
@@ -47,10 +75,11 @@ export default function KidsBoard({org, unit}: {org: string; unit: Unit}) {
       if (p.sessionId && supabase) {
         const r = await supabase.rpc('kids_call', {p_org: org, p_unit: unit.id, p_action: 'list', p_data: {session: p.sessionId}});
         if (!r.error) {
-          const d = r.data as {items?: KidsCall[]; tags?: Record<string, number>; projector?: boolean};
+          const d = r.data as {items?: KidsCall[]; tags?: Record<string, number>; projector?: boolean; projectorState?: ProjectorState | null};
           setCalls(d.items || []);
           setTags(d.tags || {});
           setHasProjector(!!d.projector);
+          setScreenState(d.projectorState || null);
         }
       }
     } catch (e) {
@@ -75,6 +104,26 @@ export default function KidsBoard({org, unit}: {org: string; unit: Unit}) {
       sub.remove();
     };
   }, [load]);
+  // Telefones só dos responsáveis autorizados e só com a criança presente; cada consulta fica registrada.
+  const chosen = child?.id;
+  useEffect(() => {
+    setContacts(null);
+    if (!chosen || !supabase) return;
+    let live = true;
+    void supabase.rpc('kids_call', {p_org: org, p_unit: unit.id, p_action: 'contacts', p_data: {attendance: chosen}}).then((r) => {
+      if (live) setContacts(r.error ? [] : (r.data as {items?: KidsContact[]}).items || []);
+    });
+    return () => {
+      live = false;
+    };
+  }, [org, unit.id, chosen]);
+  async function open(link: string) {
+    try {
+      await Linking.openURL(link);
+    } catch {
+      setNotice({tone: 'warn', text: 'Este aparelho não conseguiu abrir o WhatsApp ou o telefone.'});
+    }
+  }
   async function send() {
     if (!child || !supabase || busy) return;
     setBusy(true);
@@ -97,10 +146,12 @@ export default function KidsBoard({org, unit}: {org: string; unit: Unit}) {
       });
       return;
     }
-    setNotice({tone: 'ok', text: 'Responsável avisado no aplicativo: ' + child.name.split(' ')[0] + '.'});
+    setNotice({tone: 'ok', text: 'Chamado enviado para a família de ' + child.name.split(' ')[0] + '. A resposta aparece no cartão da criança.'});
     setChild(null);
     setMessage('');
     void load();
+    // O Holyrics responde em poucos segundos: mostra logo se apareceu no telão.
+    if (hasProjector && projector) setTimeout(() => void load(), 5000);
   }
   const groups = page?.groups || [],
     kids = (page?.items || []).filter((k) => k.status === 'present' && (!room || k.groupId === room)),
@@ -150,16 +201,52 @@ export default function KidsBoard({org, unit}: {org: string; unit: Unit}) {
               {hasProjector && (
                 <Check
                   on={projector}
-                  label={`Mostrar no telão: “responsável pela criança nº ${tags[child.id] || '?'}”`}
+                  label={`Mostrar no telão: “responsável pela criança nº ${tags[child.id] || child.tag || '?'}”`}
                   onPress={() => setProjector(!projector)}
                 />
               )}
+              {hasProjector && projector && screenFailed(screenState) && (
+                <Notice
+                  tone="warn"
+                  text={'Último aviso: ' + screenText(screenState!).toLowerCase().replace('holyrics', 'Holyrics') + '. Use também o WhatsApp ou a ligação.'}
+                />
+              )}
               <Primary
-                label={hasProjector && projector ? 'Avisar no app e no telão' : 'Avisar no aplicativo'}
+                label={hasProjector && projector ? 'Chamar no app e no telão' : 'Chamar no aplicativo'}
                 icon="notifications-outline"
                 busy={busy}
                 onPress={() => void send()}
               />
+              {!contacts ? (
+                <Text style={ui.copy}>Buscando os contatos…</Text>
+              ) : (
+                contacts.map((c, i) => (
+                  <View key={i} style={{borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 12, gap: 8}}>
+                    <View>
+                      <Text style={{color: colors.text, fontSize: 16, fontWeight: '700'}}>{c.name}</Text>
+                      <Text style={ui.copy}>
+                        {[c.relationship, c.brought && 'trouxe hoje', c.app ? 'usa o app' : 'não usa o app'].filter(Boolean).join(' · ')}
+                      </Text>
+                    </View>
+                    {whatsappLink(c.phone) ? (
+                      <View style={{flexDirection: 'row', gap: 8}}>
+                        <View style={{flex: 1}}>
+                          <Ghost
+                            label="WhatsApp"
+                            icon="logo-whatsapp"
+                            onPress={() => void open(whatsappLink(c.phone, callMessage(c.name, child.name, child.room, unit.name)))}
+                          />
+                        </View>
+                        <View style={{flex: 1}}>
+                          <Ghost label="Ligar" icon="call-outline" onPress={() => void open('tel:' + c.phone.replace(/[^\d+]/g, ''))} />
+                        </View>
+                      </View>
+                    ) : (
+                      <Text style={ui.copy}>Sem telefone no cadastro.</Text>
+                    )}
+                  </View>
+                ))
+              )}
               <Ghost label="Cancelar" onPress={() => setChild(null)} />
             </View>
           )}
@@ -188,13 +275,28 @@ export default function KidsBoard({org, unit}: {org: string; unit: Unit}) {
                     {g?.room || 'Sala'} · desde {new Date(k.inAt).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'})}
                   </Text>
                   {last && <Text style={[ui.copy, {color: last.answer ? colors.ok : colors.warn, fontWeight: '700'}]}>{kidsCallAnswer(last)}</Text>}
+                  {last?.screen && !last.answer && (
+                    <Text style={[ui.copy, screenFailed(last.screen) && {color: colors.danger}]}>{screenText(last.screen)}</Text>
+                  )}
                 </View>
+                {canPrint && printer && page.canReceive && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={'Imprimir etiqueta de ' + k.name}
+                    accessibilityState={{disabled: !!printing, busy: printing === k.id}}
+                    disabled={!!printing}
+                    onPress={() => void reprint(k.id, k.name)}
+                    style={{width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: printing === k.id ? 0.4 : 1}}
+                  >
+                    <Icon name="print-outline" />
+                  </Pressable>
+                )}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={'Chamar responsável de ' + k.name}
                   onPress={() => {
                     setNotice(null);
-                    setChild({id: k.id, name: k.name});
+                    setChild({id: k.id, name: k.name, room: g?.room || '', tag: k.tag ? Number(k.tag) : null});
                   }}
                   style={[ui.chip, {borderColor: colors.brand}]}
                 >

@@ -6,10 +6,11 @@ import {supabase} from './supabase';
 import {colors, ui} from './theme';
 import {Check, Ghost, Primary} from './parts';
 import KidsChildPhoto from './KidsChildPhoto';
+import type {Admitted} from './KidsReception';
 import {kidsPassCode, receptionError, type KidsPass} from '../../shared/kids-reception.ts';
 
 /** Leitura do QR Code da reserva: a mesma leitura faz a entrada (se a criança ainda não entrou) ou a saída. */
-export default function KidsPassFlow({org, unit, done, fail}: {org: string; unit: string; done: (m: string) => void; fail: (m: string) => void}) {
+export default function KidsPassFlow({org, unit, done, fail}: {org: string; unit: string; done: (m: string, a?: Admitted) => void; fail: (m: string) => void}) {
   const [scanning, setScanning] = useState(false),
     [code, setCode] = useState(''),
     [pass, setPass] = useState<KidsPass | null>(null),
@@ -37,13 +38,14 @@ export default function KidsPassFlow({org, unit, done, fail}: {org: string; unit
     if (!pass || !guardian || !checked || !supabase) return;
     setBusy(true);
     fail('');
-    const entering = !pass.attendance;
+    const entering = !pass.attendance,
+      attendance = pass.attendance?.id || randomUUID();
     const r = await supabase.rpc('kids_operations_save', {
       p_organization: org,
       p_unit: unit,
       p_request: randomUUID(),
       p_action: entering ? 'checkin' : 'checkout',
-      p_id: entering ? randomUUID() : pass.attendance!.id,
+      p_id: attendance,
       p_version: entering ? 0 : pass.attendance!.version,
       p_data: entering
         ? {sessionId: pass.sessionId, groupId: pass.groupId, profileId: pass.profileId, guardianId: guardian, identityConfirmed: true, receiptSecret: code}
@@ -52,7 +54,10 @@ export default function KidsPassFlow({org, unit, done, fail}: {org: string; unit
     setBusy(false);
     if (r.error) return fail(receptionError(r.error.message));
     if ((r.data as {ok?: boolean})?.ok === false) return fail('O QR Code não confere com a entrada desta criança. Chame a coordenação.');
-    done(pass.child.split(' ')[0] + (entering ? ' entrou na ' + (pass.room || 'sala') + '.' : ' saiu com o responsável conferido.'));
+    done(
+      pass.child.split(' ')[0] + (entering ? ' entrou na ' + (pass.room || 'sala') + '.' : ' saiu com o responsável conferido.'),
+      entering ? {attendance, child: pass.child} : undefined,
+    );
     setPass(null);
     setCode('');
   }

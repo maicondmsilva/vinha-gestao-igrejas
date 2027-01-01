@@ -105,5 +105,26 @@ select lives_ok($$select public.member_kids_call(pg_temp.ki('org'),'answer',pg_t
 reset role;
 select is((select count(*)::int from private.kids_projector_log where action='hide' and call_id=pg_temp.ki('call3')),0,'não apaga o chamado que ainda está no telão');
 select is((select count(*)::int from private.kids_projector_log where action='alert' and call_id=pg_temp.ki('call4')),2,'mostra de novo o outro chamado');
+-- Resultado do telão: o "ok" do Holyrics só vale quando o computador também confirmou.
+select is(private.kids_projector_state(200,b,1),e,e||': '||left(b,60)) from (values
+('{"status":"error","error":{"code":403,"key":"invalid_api_key","message":"Invalid API Key"}}','key'),
+('{"status":"error","error":{"code":9,"key":"device_disconnected","message":"Device disconnected"}}','offline'),
+('{"status":"ok","response_status":"timeout"}','offline'),
+('{"status":"ok","response_status":"ok","response":{"status":"error","error":"invalid token"}}','token'),
+('{"status":"ok","response_status":"ok","response":{"status":"ok"}}','ok')) x(b,e);
+select is(private.kids_projector_state(null,null,1),'waiting','sem resposta ainda');
+update private.kids_projector_log set status_code=200,response='{"status":"error","error":{"code":403,"key":"invalid_api_key"}}',request_id=1 where call_id=pg_temp.ki('call4');
+update private.kids_projectors set updated_at=now()-interval '1 minute';
+set local role authenticated;
+select pg_temp.actor('teacher2');
+create function pg_temp.calls() returns jsonb language sql as $$select public.kids_call(pg_temp.ki('org'),pg_temp.ki('unit'),'list',jsonb_build_object('session',pg_temp.ki('session')))$$;
+select is((select x->>'screen' from jsonb_array_elements(pg_temp.calls()->'items') x where x->>'id'=pg_temp.ki('call4')::text),'key','chamado mostra que o telão recusou');
+select is(pg_temp.calls()->>'projectorState','key','equipe sabe antes de chamar que o telão está com problema');
+select is(public.kids_call(pg_temp.ki('org'),pg_temp.ki('unit'),'contacts',jsonb_build_object('attendance',pg_temp.ki('attendance2')))->'items'->0->>'name','Adulto autorizado fictício','sala vê o responsável autorizado');
+select throws_ok($$select public.kids_call(pg_temp.ki('org'),pg_temp.ki('unit'),'contacts',jsonb_build_object('attendance',pg_temp.ki('attendance')))$$,'42501','kids_access_denied','sala não vê telefone de criança de outra sala');
+select pg_temp.actor('stranger');
+select throws_ok($$select public.kids_call(pg_temp.ki('org'),pg_temp.ki('unit'),'contacts',jsonb_build_object('attendance',pg_temp.ki('attendance2')))$$,'42501','kids_access_denied','quem não é da equipe não vê telefone');
+reset role;
+select is((select count(*)::int from public.audit_logs where action='kids.guardian_contacts_viewed' and entity_id=pg_temp.ki('attendance2')::text),1,'consulta de contato fica registrada');
 select * from finish();
 rollback;
