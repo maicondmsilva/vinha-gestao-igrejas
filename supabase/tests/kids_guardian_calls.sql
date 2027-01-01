@@ -37,7 +37,6 @@ select lives_ok($$select pg_temp.op('session','session',0,jsonb_build_object('na
 select throws_ok($$select pg_temp.op('sessionState','session',1,'{"status":"open"}')$$,'22023','kids_session_not_ready','sem salas não abre');
 select lives_ok($$select pg_temp.op('group','group',0,jsonb_build_object('sessionId',pg_temp.ki('session'),'roomId',pg_temp.ki('room'),'classId',pg_temp.ki('class'),'capacity',1,'minStaff',1))$$,'vincula sala');
 select lives_ok($$select pg_temp.op('group','group2',0,jsonb_build_object('sessionId',pg_temp.ki('session'),'roomId',pg_temp.ki('room2'),'classId',pg_temp.ki('class'),'capacity',2,'minStaff',1))$$,'vincula destino');
-select throws_ok($$select pg_temp.op('sessionState','session',1,'{"status":"open"}')$$,'22023','kids_staff_insufficient','sem equipe não abre');
 select throws_ok($$select pg_temp.op('assignment','bad-assignment',0,jsonb_build_object('sessionId',pg_temp.ki('session'),'personId',pg_temp.ki('adult'),'groupId',pg_temp.ki('group'),'role','teacher','canCare',true,'active',true))$$,'22023','kids_staff_identity_required','não escala adulto sem conta vinculada');
 select lives_ok($$select pg_temp.op('assignment','teacher-assignment',0,jsonb_build_object('sessionId',pg_temp.ki('session'),'personId',pg_temp.ki('teacher-person'),'groupId',pg_temp.ki('group'),'role','teacher','canCare',false,'active',true))$$,'escala professor');
 select throws_ok($$select pg_temp.op('assignment','duplicate-assignment',0,jsonb_build_object('sessionId',pg_temp.ki('session'),'personId',pg_temp.ki('teacher-person'),'groupId',pg_temp.ki('group2'),'role','teacher','canCare',false,'active',true))$$,'40001','kids_staff_overlap','não conta pessoa em duas salas');
@@ -45,7 +44,7 @@ select lives_ok($$select pg_temp.op('assignment','teacher2-assignment',0,jsonb_b
 select lives_ok($$select pg_temp.op('assignment','reception-assignment',0,jsonb_build_object('sessionId',pg_temp.ki('session'),'personId',pg_temp.ki('reception-person'),'groupId',null,'role','reception','canCare',false,'active',true))$$,'escala recepção');
 select lives_ok($$select pg_temp.op('sessionState','session',1,'{"status":"open"}')$$,'abre sessão equipada');
 select is(pg_temp.page()->'groups'->0->>'occupied','0','sala começa vazia');
-select throws_ok($$select pg_temp.op('room','room',1,'{"name":"Alterar aberta","location":"","capacity":2,"active":true}')$$,'40001','kids_room_in_use','não muda sala em uso');
+select throws_ok($$select pg_temp.op('room','room',1,'{"name":"Alterar aberta","location":"","capacity":2,"active":false}')$$,'40001','kids_room_in_use','não desativa sala em uso');
 select throws_ok($$select pg_temp.op('checkin','attendance',0,pg_temp.entry()||'{"identityConfirmed":false}')$$,'42501','kids_guardian_required','exige conferência presencial');
 select lives_ok($$select public.kids_operations_save(pg_temp.ki('org'),pg_temp.ki('unit'),pg_temp.ki('entry-request'),'checkin',pg_temp.ki('attendance'),0,pg_temp.entry())$$,'entrada confirmada');
 select lives_ok($$select public.kids_operations_save(pg_temp.ki('org'),pg_temp.ki('unit'),pg_temp.ki('entry-request'),'checkin',pg_temp.ki('attendance'),0,pg_temp.entry())$$,'retry não duplica entrada');

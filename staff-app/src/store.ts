@@ -1,20 +1,47 @@
 // Dados que ficam no aparelho para o app abrir e validar entradas sem internet.
 // Cada gravação termina antes de a tela responder: fechar o app no meio não perde uma entrada.
 import {useSyncExternalStore} from 'react';
-import Storage from 'expo-sqlite/kv-store';
 import {ApiError} from '../../shared/contract/errors.ts';
+
+type Disk = {getItemSync(k: string): string | null; setItemSync(k: string, v: string): void; removeItemSync(k: string): unknown; getAllKeysSync(): string[]};
+
+/** Sem o armazenamento do aparelho o app abre assim mesmo: guarda só na memória e as entradas passam a exigir internet. */
+function memory(): Disk {
+  const m = new Map<string, string>();
+  return {
+    getItemSync: (k) => m.get(k) ?? null,
+    setItemSync: (k, v) => void m.set(k, v),
+    removeItemSync: (k) => m.delete(k),
+    getAllKeysSync: () => [...m.keys()],
+  };
+}
+function openDisk(): Disk | null {
+  try {
+    // require, e não import: um módulo nativo que não carrega derrubaria o app antes da primeira tela.
+    const disk = (require('expo-sqlite/kv-store') as {default: Disk}).default;
+    disk.getAllKeysSync();
+    return disk;
+  } catch (e) {
+    console.warn('Armazenamento do aparelho indisponível: ' + String(e));
+    return null;
+  }
+}
+const disk = openDisk();
+/** O que for gravado continua no aparelho depois de fechar o app. */
+export const durable = disk !== null;
+const storage = disk || memory();
 
 export function read<T>(key: string): T | null {
   try {
-    const v = Storage.getItemSync(key);
+    const v = storage.getItemSync(key);
     return v ? (JSON.parse(v) as T) : null;
   } catch {
     return null;
   }
 }
-export const write = (key: string, value: unknown) => Storage.setItemSync(key, JSON.stringify(value));
-export const remove = (key: string) => void Storage.removeItemSync(key);
-export const keys = (prefix: string) => Storage.getAllKeysSync().filter((k) => k.startsWith(prefix));
+export const write = (key: string, value: unknown) => storage.setItemSync(key, JSON.stringify(value));
+export const remove = (key: string) => void storage.removeItemSync(key);
+export const keys = (prefix: string) => storage.getAllKeysSync().filter((k) => k.startsWith(prefix));
 
 let online = true;
 const listeners = new Set<() => void>();

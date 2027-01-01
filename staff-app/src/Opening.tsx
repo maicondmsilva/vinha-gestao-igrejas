@@ -3,6 +3,8 @@ import {AccessibilityInfo, Animated, Easing, Image, StyleSheet, Text, View} from
 import * as SplashScreen from 'expo-splash-screen';
 import {colors} from './theme';
 
+const hideSplash = () => void SplashScreen.hideAsync().catch(() => undefined);
+
 /**
  * Abertura do Vinha Equipe: a marca já está na tela do sistema, no mesmo lugar; aqui o nome surge e,
  * com a sessão conferida, tudo se dissolve na primeira tela. Quem pede menos movimento não vê animação.
@@ -29,6 +31,15 @@ export default function Opening({ready, onDone}: {ready: boolean; onDone: () => 
       if (timer) clearTimeout(timer);
     };
   }, [name]);
+  // A tela do sistema cobre o app até ser retirada. A logo carregada é o melhor momento, mas não pode ser o único:
+  // em aparelho lento a abertura termina antes de a imagem avisar, e o app ficaria preso na marca.
+  useEffect(() => {
+    const limit = setTimeout(hideSplash, 800);
+    return () => {
+      clearTimeout(limit);
+      hideSplash();
+    };
+  }, []);
   useEffect(() => {
     if (!ready || !shown) return;
     if (still) return onDone();
@@ -42,7 +53,7 @@ export default function Opening({ready, onDone}: {ready: boolean; onDone: () => 
         source={require('../assets/splash-icon.png')}
         style={{width: 120, height: 120}}
         fadeDuration={0}
-        onLoadEnd={() => void SplashScreen.hideAsync().catch(() => undefined)}
+        onLoadEnd={hideSplash}
         accessibilityLabel="Vinha"
       />
       {/* Fora do fluxo: a marca continua exatamente no centro, como na tela do sistema. */}

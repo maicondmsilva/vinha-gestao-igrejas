@@ -62,16 +62,11 @@ select is((public.kids_volunteer(pg_temp.ki('org'),'mine')->'upcoming'->0->>'con
 reset role;
 select set_config('request.jwt.claims',jsonb_build_object('sub',pg_temp.ki('reception'),'role','authenticated')::text,true);
 select ok((select count(*) from private.member_inbox_rows(pg_temp.ki('org'),pg_temp.ki('unit')) where message_key like 'kids-serve:%')>=1,'aviso de escala na caixa do voluntário');
--- Relatório e abertura automática (sem equipe mínima não abre).
+-- Relatório e abertura automática (a equipe incompleta é só um aviso).
 select set_config('request.jwt.claims',jsonb_build_object('sub',pg_temp.ki('owner'),'role','authenticated')::text,true);
 select ok(jsonb_array_length(public.kids_setup(pg_temp.ki('org'),pg_temp.ki('unit'),'report','{}')->'items')>=1,'relatório por sessão');
 update private.kids_sessions set starts_at=now()+interval '10 minutes',ends_at=now()+interval '70 minutes' where id=(select id from private.kids_sessions where series_id=md5('kids-impr-test-serie')::uuid order by starts_at limit 1);
 update private.kids_session_rooms set min_staff=5 where session_id=(select id from private.kids_sessions where series_id=md5('kids-impr-test-serie')::uuid order by starts_at limit 1);
-select is(private.kids_series_autoopen(),0,'sem equipe mínima não abre');
-update private.kids_session_rooms set min_staff=1 where session_id=(select id from private.kids_sessions where series_id=md5('kids-impr-test-serie')::uuid order by starts_at limit 1);
-insert into private.kids_assignments(id,organization_id,unit_id,session_id,group_id,person_id,member_id,role,can_care,active)
- select gen_random_uuid(),pg_temp.ki('org'),pg_temp.ki('unit'),g.session_id,g.id,pg_temp.ki('teacher2-person'),pg_temp.ki('teacher2-membership'),'teacher',false,true
- from private.kids_session_rooms g where g.session_id=(select id from private.kids_sessions where series_id=md5('kids-impr-test-serie')::uuid order by starts_at limit 1);
-select is(private.kids_series_autoopen(),1,'abre sozinha com a equipe mínima');
+select is(private.kids_series_autoopen(),1,'abre sozinha mesmo com a equipe incompleta');
 select * from finish();
 rollback;

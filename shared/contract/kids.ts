@@ -31,6 +31,9 @@ export type KidsGroup = {
   classId: string;
   room: string;
   className: string;
+  /** Faixa de idade da turma (sugere a sala na entrada). */
+  minMonths?: number;
+  maxMonths?: number;
   capacity: number;
   occupied: number;
   reserved?: number;
@@ -159,7 +162,9 @@ export function kidsOperationCommand(value: unknown): KidsOperationCommand {
         throw Error('Papel ou sala inválidos.');
       break;
     case 'sessionState':
-      keys = ['status'];
+      // releasePresent: a coordenação encerra e dá saída a quem ficou sem registro.
+      keys = 'releasePresent' in d ? ['status', 'releasePresent'] : ['status'];
+      if ('releasePresent' in d && d.releasePresent !== true) throw Error('Situação inválida.');
       if (!['open', 'closed', 'cancelled'].includes(String(d.status))) throw Error('Situação inválida.');
       break;
     case 'checkin':
@@ -168,23 +173,24 @@ export function kidsOperationCommand(value: unknown): KidsOperationCommand {
       if (v.version !== 0) throw Error('Entrada inválida.');
       break;
     case 'checkout':
-      keys = ['guardianId', 'identityConfirmed', 'receiptSecret'];
+      // Sem comprovante: sai com um adulto autorizado, conferido na recepção, e o histórico registra.
+      keys = d.withoutReceipt === true ? ['guardianId', 'identityConfirmed', 'withoutReceipt'] : ['guardianId', 'identityConfirmed', 'receiptSecret'];
       ids('guardianId');
       break;
     case 'recover':
       keys = ['guardianId', 'identityConfirmed', 'receiptSecret', 'reason'];
       ids('guardianId');
-      text(d.reason, 20, 500);
+      text(d.reason, 0, 500);
       break;
     case 'hold':
       keys = ['hold', 'reason'];
       bool('hold');
-      text(d.reason, 10, 500);
+      text(d.reason, 0, 500);
       break;
     case 'transfer':
       keys = ['targetGroupId', 'reason'];
       ids('targetGroupId');
-      text(d.reason, 10, 500);
+      text(d.reason, 0, 500);
       break;
     case 'transferAccept':
     case 'transferCancel':
@@ -194,7 +200,8 @@ export function kidsOperationCommand(value: unknown): KidsOperationCommand {
   }
   if (['checkin', 'checkout', 'recover'].includes(String(v.action))) {
     if (d.identityConfirmed !== true) throw Error('Confira presencialmente a identidade do responsável.');
-    if (typeof d.receiptSecret !== 'string' || !/^[a-f0-9]{64}$/.test(d.receiptSecret)) throw Error('Cole o código completo do comprovante.');
+    if (d.withoutReceipt !== true && (typeof d.receiptSecret !== 'string' || !/^[a-f0-9]{64}$/.test(d.receiptSecret)))
+      throw Error('Cole o código completo do comprovante.');
   }
   if (Object.keys(d).some((k) => !keys.includes(k)) || keys.some((k) => !(k in d))) throw Error('Campos não suportados.');
   return v as KidsOperationCommand;
@@ -269,7 +276,7 @@ export const kidsOperationLabels: Record<string, string> = {
   checkout: 'Retirada confirmada',
   recover: 'Comprovante substituído',
   hold: 'Proteção de retirada atualizada',
-  transfer: 'Transferência solicitada',
+  transfer: 'Sala trocada',
   transferAccept: 'Transferência recebida',
   transferCancel: 'Transferência cancelada',
   receiptRefused: 'Comprovante recusado',
